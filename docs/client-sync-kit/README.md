@@ -116,6 +116,29 @@ Schedule::command('sso:sync')
     ->runInBackground();
 ```
 
+**Queue worker tidak diperlukan.** Outbox ini tidak memakai Job/Queue; pengiriman hanya
+lewat Artisan Command `sso:sync`. Yang wajib berjalan adalah **scheduler**:
+
+| Lingkungan | Cara menjalankan |
+|---|---|
+| Development | `php artisan schedule:work` (satu proses di terminal terpisah) |
+| Produksi (Linux) — cron | `* * * * * cd /path/to/aplikasi-klien && php artisan schedule:run >> /dev/null 2>&1` |
+| Produksi (Linux) — alternatif | `* * * * * cd /path/to/aplikasi-klien && php artisan sso:sync >> /dev/null 2>&1` |
+| Produksi (Windows) | Task Scheduler: `php.exe artisan schedule:run`, trigger tiap 1 menit, *Start in* = folder aplikasi |
+
+Tanpa scheduler, CRUD user tetap normal tetapi baris outbox menumpuk sebagai `pending`
+(tidak ada data hilang) dan baru terkirim saat `sso:sync` dijalankan manual. Verifikasi:
+
+```bash
+php artisan schedule:list     # harus muncul baris sso:sync + Next Due
+php artisan schedule:run      # uji sekali jalan → Running ["artisan" sso:sync] ... DONE
+php artisan sso:sync --status # ringkasan antrean
+```
+
+`withoutOverlapping()` memakai cache lock (default `CACHE_STORE=database`), jadi hanya satu
+`sso:sync` berjalan pada saat bersamaan. `runInBackground()` opsional — tanpa itu pun
+command selesai dalam hitungan detik karena dibatasi `--limit`.
+
 Perilaku per baris outbox:
 
 | Hasil SSO | Status baris | Tindakan berikutnya |
@@ -224,7 +247,8 @@ kontrak `GET /api/sync/users?cursor=...` tersedia di
 
 | Gejala | Penyebab umum | Tindakan |
 |---|---|---|
-| Perubahan lokal tidak terkirim | `SSO_SYNC_ENABLED` belum `true`, trait belum dipakai, scheduler belum jalan | Cek `.env`, `use SyncsSsoUser`, jalankan `php artisan schedule:work` (dev) / cron `schedule:run` (prod), lalu `php artisan sso:sync` |
+| Perubahan lokal tidak terkirim | `SSO_SYNC_ENABLED` belum `true`, trait belum dipakai, scheduler/cron belum terpasang | Cek `.env`, `use SyncsSsoUser`, jalankan `php artisan schedule:work` (dev) atau pasang cron `schedule:run` (prod), lalu `php artisan sso:sync` |
+| Antrean `pending` tidak berkurang sendiri | Cron/scheduler belum jalan (queue worker tidak diperlukan) | `php artisan schedule:list`, lalu `php artisan schedule:run` untuk uji sekali jalan |
 | Baris outbox `pending` dengan `attempts` naik | SSO mati / kredensial salah / flag belum aktif | Lihat `last_error`; perbaiki penyebab; event akan terkirim otomatis |
 | `401 unauthenticated` terus | Secret salah / token user biasa | Pastikan `client_credentials` form-encoded, secret dari `.env` tanpa spasi |
 | `403 sync_disabled` | Admin belum mengaktifkan sync / baru menonaktifkan | Cek menu Klien Sinkronisasi di SSO |

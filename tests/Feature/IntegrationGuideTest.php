@@ -25,7 +25,10 @@ class IntegrationGuideTest extends TestCase
             ->assertSee('Transactional Outbox')
             ->assertSee('sso_sync_outbox')
             ->assertSee('sso:sync')
-            ->assertSee('withoutSsoSync');
+            ->assertSee('withoutSsoSync')
+            ->assertSee('schedule:work')
+            ->assertSee('schedule:run')
+            ->assertSee('queue worker');
     }
 
     public function test_integration_guide_requires_manage_sso_clients_permission(): void

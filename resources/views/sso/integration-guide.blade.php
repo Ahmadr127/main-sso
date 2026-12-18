@@ -394,6 +394,58 @@ Schedule::command('sso:sync')
     -&gt;everyMinute()
     -&gt;withoutOverlapping()
     -&gt;runInBackground();</code></pre>
+
+                {{-- Scheduler / cron --}}
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800 space-y-2 mt-3">
+                    <div class="font-semibold"><i class="fas fa-clock mr-1"></i>Menjalankan scheduler (wajib agar antrean terkirim otomatis)</div>
+                    <ul class="list-disc pl-5 space-y-1 text-xs">
+                        <li>
+                            <strong>Queue worker tidak diperlukan.</strong> Outbox ini tidak memakai Job/Queue —
+                            pengiriman hanya lewat Artisan Command <code>sso:sync</code>. Menjalankan
+                            <code>php artisan queue:work</code> tidak berefek pada sinkronisasi user.
+                        </li>
+                        <li>
+                            <strong>Yang wajib jalan adalah scheduler</strong> yang memanggil
+                            <code>sso:sync</code> tiap menit. Tanpa itu, CRUD user tetap normal tetapi baris
+                            outbox menumpuk sebagai <code>pending</code> (tidak ada data hilang).
+                        </li>
+                        <li>
+                            <strong>Development</strong> (Windows/Linux/macOS): jalankan satu proses di terminal terpisah.
+                            <pre class="bg-gray-900 text-teal-300 rounded-lg p-3 text-xs overflow-x-auto mt-1"><code>php artisan schedule:work</code></pre>
+                        </li>
+                        <li>
+                            <strong>Produksi (Linux) — cron</strong> (satu baris, jalankan tiap menit):
+                            <pre class="bg-gray-900 text-teal-300 rounded-lg p-3 text-xs overflow-x-auto mt-1"><code>* * * * * cd /path/to/aplikasi-klien &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</code></pre>
+                        </li>
+                        <li>
+                            <strong>Alternatif tanpa scheduler Laravel</strong> — cron langsung ke command
+                            (berguna bila tidak ingin memakai <code>schedule:run</code>):
+                            <pre class="bg-gray-900 text-teal-300 rounded-lg p-3 text-xs overflow-x-auto mt-1"><code>* * * * * cd /path/to/aplikasi-klien &amp;&amp; php artisan sso:sync &gt;&gt; /dev/null 2&gt;&amp;1</code></pre>
+                        </li>
+                        <li>
+                            <strong>Produksi (Windows)</strong> — Task Scheduler: Program <code>php.exe</code>,
+                            argumen <code>artisan schedule:run</code>, trigger tiap 1 menit,
+                            <em>Start in</em> = folder aplikasi klien.
+                        </li>
+                    </ul>
+                </div>
+
+                {{-- Verifikasi scheduler --}}
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-xs text-gray-600 space-y-2 mt-3">
+                    <div class="font-semibold text-gray-700"><i class="fas fa-check-circle text-teal-600 mr-1"></i>Cara memverifikasi scheduler berjalan</div>
+                    <pre class="bg-gray-900 text-teal-300 rounded-lg p-3 text-xs overflow-x-auto"><code>php artisan schedule:list    # harus muncul baris "sso:sync" dengan Next Due
+php artisan schedule:run     # uji sekali jalan (output: Running ["artisan" sso:sync] ... DONE)
+php artisan sso:sync --status # cek antrean: pending / processing / done / conflict / failed</code></pre>
+                    <p>
+                        Bila <code>schedule:list</code> menampilkan <code>sso:sync</code> tetapi antrean tidak pernah
+                        berkurang, berarti cron/scheduler belum terpasang di server. Catatan: <code>withoutOverlapping()</code>
+                        memakai cache lock (default <code>CACHE_STORE=database</code>), sehingga hanya satu
+                        <code>sso:sync</code> yang berjalan pada saat bersamaan dan <code>runInBackground()</code>
+                        opsional — tanpa itu pun command tetap selesai dalam hitungan detik karena dibatasi
+                        <code>--limit</code>.
+                    </p>
+                </div>
+
                 <div class="overflow-x-auto mt-3">
                     <table class="min-w-full text-xs">
                         <thead>
@@ -581,6 +633,10 @@ $localUser = User::withoutSsoSync(function () use ($ssoUser) {
                 [
                     'q' => 'SSO sedang mati saat user diubah — apakah perubahan hilang?',
                     'a' => 'Tidak. Perubahan user ditulis ke tabel sso_sync_outbox dalam transaksi database yang sama dengan perubahan user, lalu dikirim oleh php artisan sso:sync. Bila SSO tidak tersedia, baris tetap pending, attempts bertambah, dan dicoba ulang otomatis dengan backoff (30 detik, 1 menit, 2 menit, ... maksimum 30 menit) memakai Idempotency-Key yang sama sampai SSO kembali aktif. Kegagalan worker di tengah pengiriman juga tidak menghilangkan event: baris yang macet di status processing dikembalikan ke pending setelah 5 menit.',
+                ],
+                [
+                    'q' => 'Apakah perlu menjalankan queue worker untuk sinkronisasi user?',
+                    'a' => 'Tidak. Outbox ini tidak memakai Job/Queue — pengiriman hanya lewat Artisan Command sso:sync. Yang wajib berjalan adalah scheduler: php artisan schedule:work saat development, atau cron "* * * * * cd /path && php artisan schedule:run" di produksi (alternatif: cron langsung ke php artisan sso:sync). Tanpa scheduler, CRUD user tetap berjalan normal tetapi baris outbox menumpuk sebagai pending dan baru terkirim saat sso:sync dijalankan manual. Cek dengan php artisan schedule:list dan php artisan sso:sync --status.',
                 ],
                 [
                     'q' => 'Apakah password ikut disinkronkan?',
