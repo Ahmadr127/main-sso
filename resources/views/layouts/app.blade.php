@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Sistem')</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="icon" type="image/x-icon" href="{{ asset('images/logo.png') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     {{-- Sidebar CSS --}}
     <link rel="stylesheet" href="{{ asset('css/sidebar.css') }}">
+    <style>[x-cloak] { display: none !important; }</style>
     
     {{-- Sidebar JS - MUST load before Alpine.js to prevent flicker --}}
     <script src="{{ asset('js/sidebar.js') }}"></script>
@@ -150,11 +151,84 @@
                 @if(auth()->user()->hasPermission('manage_sso_clients'))
                 <div class="mb-4">
                     <a href="{{ route('sso.clients.index') }}" 
-                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors {{ request()->routeIs('sso.*') ? 'bg-green-800' : '' }}" 
+                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors {{ request()->routeIs('sso.clients.*') || request()->routeIs('sso.integration-guide') ? 'bg-green-800' : '' }}" 
                        title="SSO Clients">
                         <i class="fas fa-plug w-5 sidebar-icon mr-3"></i>
                         <span class="sidebar-text">SSO Clients</span>
                     </a>
+                </div>
+                @endif
+
+                {{-- Keamanan & Sinkronisasi --}}
+                @if(auth()->user()->hasPermission('manage_keys') || auth()->user()->hasPermission('view_audit_logs') || auth()->user()->hasPermission('manage_sync'))
+                @php
+                    $openSyncConflicts = auth()->user()->hasPermission('manage_sync')
+                        ? \App\Models\SyncConflict::where('status', \App\Models\SyncConflict::STATUS_OPEN)->count()
+                        : 0;
+                @endphp
+                <div class="mb-4" x-data="{ open: {{ request()->routeIs('sso.keys.*') || request()->routeIs('audit-logs.*') || request()->routeIs('sso.sync.*') ? 'true' : 'false' }} }">
+                <button @click="open = !open"
+                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors">
+                    <div class="flex items-center">
+                            <i class="fas fa-shield-alt w-5 sidebar-icon mr-3"></i>
+                            <span class="sidebar-text">Keamanan &amp; Sinkronisasi</span>
+                        </div>
+                        <i class="fas fa-chevron-down sidebar-text text-xs transition-transform duration-200" :class="{ 'rotate-180': open }"></i>
+                    </button>
+
+                    <div x-show="open"
+                         x-transition:enter="transition ease-out duration-200"
+                         x-transition:enter-start="opacity-0 -translate-y-2"
+                         x-transition:enter-end="opacity-100 translate-y-0"
+                         x-transition:leave="transition ease-in duration-150"
+                         x-transition:leave-start="opacity-100 translate-y-0"
+                         x-transition:leave-end="opacity-0 -translate-y-2"
+                         class="mt-1 ml-4 pl-4 border-l-2 border-green-600 space-y-1">
+
+                        @if(auth()->user()->hasPermission('manage_keys'))
+                        <a href="{{ route('sso.keys.index') }}"
+                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.keys.*') ? 'bg-green-800 text-white' : '' }}"
+                           title="Signing Keys">
+                            <i class="fas fa-key w-4 mr-2"></i>
+                            <span class="sidebar-text">Signing Keys</span>
+                        </a>
+                        @endif
+
+                        @if(auth()->user()->hasPermission('view_audit_logs'))
+                        <a href="{{ route('audit-logs.index') }}"
+                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('audit-logs.*') ? 'bg-green-800 text-white' : '' }}"
+                           title="Audit Log">
+                            <i class="fas fa-clipboard-list w-4 mr-2"></i>
+                            <span class="sidebar-text">Audit Log</span>
+                        </a>
+                        @endif
+
+                        @if(auth()->user()->hasPermission('manage_sync'))
+                        <a href="{{ route('sso.sync.clients.index') }}"
+                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.clients.*') ? 'bg-green-800 text-white' : '' }}"
+                           title="Klien Sinkronisasi">
+                            <i class="fas fa-arrows-rotate w-4 mr-2"></i>
+                            <span class="sidebar-text">Sinkronisasi User</span>
+                        </a>
+                        <a href="{{ route('sso.sync.conflicts.index') }}"
+                           class="flex items-center justify-between px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.conflicts.*') ? 'bg-green-800 text-white' : '' }}"
+                           title="Konflik Sinkronisasi">
+                            <span class="flex items-center">
+                                <i class="fas fa-triangle-exclamation w-4 mr-2"></i>
+                                <span class="sidebar-text">Konflik</span>
+                            </span>
+                            @if($openSyncConflicts > 0)
+                                <span class="sidebar-text ml-2 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold">{{ $openSyncConflicts }}</span>
+                            @endif
+                        </a>
+                        <a href="{{ route('sso.sync.operations.index') }}"
+                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.operations.*') ? 'bg-green-800 text-white' : '' }}"
+                           title="Operasi Sinkronisasi">
+                            <i class="fas fa-list-check w-4 mr-2"></i>
+                            <span class="sidebar-text">Operasi</span>
+                        </a>
+                        @endif
+                    </div>
                 </div>
                 @endif
 

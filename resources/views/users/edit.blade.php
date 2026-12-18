@@ -7,9 +7,16 @@
     <div class="p-6 bg-white border-b border-gray-200">
         <div class="flex justify-between items-center mb-6">
             <h2 class="text-2xl font-bold text-gray-900">Edit User: {{ $user->name }}</h2>
-            <a href="{{ route('users.index') }}" class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded">
-                Kembali
-            </a>
+            <div class="flex gap-2">
+                @if(auth()->user()->hasPermission('view_user_history'))
+                <a href="{{ route('users.history', $user->id) }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                    Riwayat
+                </a>
+                @endif
+                <a href="{{ route('users.index') }}" class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded">
+                    Kembali
+                </a>
+            </div>
         </div>
 
         <form action="{{ route('users.update', $user) }}" method="POST">

@@ -10,6 +10,9 @@ use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\OrganizationTypeController;
 use App\Http\Controllers\OrganizationUnitController;
 use App\Http\Controllers\SsoClientController;
+use App\Http\Controllers\SsoKeysController;
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\SsoSyncController;
 
 /*
 |--------------------------------------------------------------------------
@@ -78,6 +81,11 @@ Route::middleware('auth')->group(function () {
             ->name('organization-units.update-head');
     });
 
+    // Riwayat perubahan user
+    Route::middleware('permission:view_user_history')->group(function () {
+        Route::get('users/{user}/history', [UserController::class, 'history'])->name('users.history');
+    });
+
     // SSO Client Management routes
     Route::middleware('permission:manage_sso_clients')->prefix('sso')->group(function () {
         Route::get('/clients', [SsoClientController::class, 'index'])->name('sso.clients.index');
@@ -85,6 +93,31 @@ Route::middleware('auth')->group(function () {
         Route::post('/clients', [SsoClientController::class, 'store'])->name('sso.clients.store');
         Route::delete('/clients/{clientId}', [SsoClientController::class, 'destroy'])->name('sso.clients.destroy');
         Route::get('/integration-guide', fn() => view('sso.integration-guide'))->name('sso.integration-guide');
+    });
+
+    // Signing Key Management routes
+    Route::middleware('permission:manage_keys')->prefix('sso/keys')->name('sso.keys.')->group(function () {
+        Route::get('/', [SsoKeysController::class, 'index'])->name('index');
+        Route::post('/generate', [SsoKeysController::class, 'generate'])->name('generate');
+        Route::post('/rotate', [SsoKeysController::class, 'rotate'])->name('rotate');
+        Route::post('/{signingKey}/revoke', [SsoKeysController::class, 'revoke'])->name('revoke');
+        Route::get('/{signingKey}/public', [SsoKeysController::class, 'publicKey'])->name('public');
+    });
+
+    // Audit Log routes
+    Route::middleware('permission:view_audit_logs')->group(function () {
+        Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+        Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])->name('audit-logs.show');
+    });
+
+    // Sinkronisasi User routes
+    Route::middleware('permission:manage_sync')->prefix('sso/sync')->name('sso.sync.')->group(function () {
+        Route::get('/clients', [SsoSyncController::class, 'clients'])->name('clients.index');
+        Route::put('/clients/{client}', [SsoSyncController::class, 'updateClient'])->name('clients.update');
+        Route::get('/conflicts', [SsoSyncController::class, 'conflicts'])->name('conflicts.index');
+        Route::get('/conflicts/{conflict}', [SsoSyncController::class, 'showConflict'])->name('conflicts.show');
+        Route::post('/conflicts/{conflict}/resolve', [SsoSyncController::class, 'resolveConflict'])->name('conflicts.resolve');
+        Route::get('/operations', [SsoSyncController::class, 'operations'])->name('operations.index');
     });
 
 });

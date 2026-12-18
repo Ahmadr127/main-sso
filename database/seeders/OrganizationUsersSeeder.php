@@ -7,6 +7,7 @@ use App\Models\OrganizationUnit;
 use App\Models\User;
 use App\Models\Role;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class OrganizationUsersSeeder extends Seeder
 {
@@ -146,7 +147,7 @@ class OrganizationUsersSeeder extends Seeder
                     'name' => $userData['name'],
                     'username' => $userData['username'],
                     'email' => $userData['email'],
-                    'password' => Hash::make('rsazra'),
+                    'password' => Hash::make(config('sso.import.default_password') ?: Str::random(32)),
                     'role_id' => $role->id,
                     'organization_unit_id' => $orgUnits[$orgCode]->id ?? null,
                 ]);
@@ -157,7 +158,7 @@ class OrganizationUsersSeeder extends Seeder
                     'name' => $userData['name'],
                     'username' => $userData['username'],
                     'email' => $userData['email'],
-                    'password' => Hash::make('rsazra'),
+                    'password' => Hash::make(config('sso.import.default_password') ?: Str::random(32)),
                     'role_id' => $role->id,
                     'organization_unit_id' => $orgUnits[$orgCode]->id ?? null,
                 ]);

@@ -108,6 +108,9 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <a href="{{ route('users.edit', $user) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</a>
+                            @if(auth()->user()->hasPermission('view_user_history'))
+                            <a href="{{ route('users.history', $user->id) }}" class="text-green-700 hover:text-green-900 mr-3">Riwayat</a>
+                            @endif
                             @if($user->id !== auth()->id())
                                 <form action="{{ route('users.destroy', $user) }}" method="POST" class="inline">
                                     @csrf

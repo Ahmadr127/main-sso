@@ -183,6 +183,7 @@ Data yang dikembalikan oleh `GET /api/user` dari SSO:
 - Jika sistem klien punya kolom `nik`, gunakan `nik` sebagai identifier utama (lebih stabil dari `id` SSO)
 - `role` dan `organization_unit` adalah objek nested — map sesuai kebutuhan sistem klien
 - **Jangan** simpan `id` SSO sebagai primary key lokal — buat mapping terpisah jika perlu
+- Untuk **Sync API dua arah**, simpan `id` SSO sebagai kolom `sso_id` (+ `sso_sync_version`) dan cocokkan berdasarkan itu — lihat bagian Sync API di bawah
 
 **Jika tabel `users` tidak punya kolom `nik` / `username`**, hapus field tersebut dari `updateOrCreate`:
 ```php
@@ -237,6 +238,26 @@ Base URL: `http://localhost` (ganti sesuai environment)
 | `POST` | `/oauth/token` | Tukar auth code → access token | Client credentials |
 | `GET` | `/api/user` | Ambil data user terautentikasi | Bearer token |
 | `POST` | `/oauth/token/refresh` | Refresh access token | Client credentials |
+
+---
+
+## Sinkronisasi User Dua Arah (Sync API)
+
+Selain login Authorization Code di atas, SSO menyediakan Sync API untuk menyinkronkan
+data user dua arah: `GET /api/sync/users` (pull inkremental bercursor, termasuk tombstone),
+`POST/PATCH/DELETE /api/sync/users/{sso_id}` (push dengan optimistic locking
+`sync_version`, three-way merge, konflik, dan `Idempotency-Key`).
+
+- Autentikasi hanya Bearer token grant **`client_credentials`** (token user biasa ditolak `401`).
+- Client wajib diaktifkan admin SSO (**SSO → Sinkronisasi → Klien Sinkronisasi**) dengan
+  flag izin per operasi (`can_create_users`, `can_update_users`, `can_delete_users`).
+- `GET /api/user` tetap kompatibel: field lama tidak berubah, hanya ditambah aditif
+  `sync_version` dan `updated_at`.
+- Password user tidak pernah disinkronkan.
+
+Kontrak lengkap (contoh request/response, kode error, retry, resolusi konflik):
+[docs/sync-integration-guide.md](docs/sync-integration-guide.md) ·
+kit referensi client: [docs/client-sync-kit/](docs/client-sync-kit/README.md).
 
 ---
 

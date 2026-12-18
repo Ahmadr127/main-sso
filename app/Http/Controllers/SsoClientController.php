@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
 use Laravel\Passport\Client;
 use Laravel\Passport\ClientRepository;
@@ -10,7 +11,7 @@ class SsoClientController extends Controller
 {
     protected ClientRepository $clients;
 
-    public function __construct(ClientRepository $clients)
+    public function __construct(ClientRepository $clients, protected AuditLogger $audit)
     {
         $this->clients = $clients;
     }
@@ -64,6 +65,21 @@ class SsoClientController extends Controller
 
         $secret = $client->plainSecret ?? '(tidak tersedia — hash sudah disimpan)';
 
+        // Jangan pernah mencatat secret ke audit log.
+        $new = $this->snapshot($client);
+
+        $this->audit->log(
+            event: 'sso_client.created',
+            category: 'sso_client',
+            description: "SSO client {$client->name} dibuat",
+            subject: $client,
+            old: [],
+            new: $new,
+            changedFields: array_keys($new),
+            metadata: ['client_id' => $client->id],
+            source: 'web',
+        );
+
         return redirect()->route('sso.clients.index')
             ->with('success', "Client \"{$client->name}\" berhasil dibuat. Client ID: {$client->id} | Secret: {$secret}");
     }
@@ -74,6 +90,9 @@ class SsoClientController extends Controller
     public function destroy(string $clientId)
     {
         $client = Client::findOrFail($clientId);
+        $old = $this->snapshot($client) + [
+            'revoked' => (bool) $client->revoked,
+        ];
 
         // Revoke semua token terkait, lalu hapus client
         $client->tokens()->each(function ($token) {
@@ -83,7 +102,29 @@ class SsoClientController extends Controller
 
         $client->delete();
 
+        $this->audit->log(
+            event: 'sso_client.deleted',
+            category: 'sso_client',
+            description: "SSO client {$client->name} dihapus",
+            subject: $client,
+            old: $old,
+            new: [],
+            changedFields: array_keys($old),
+            metadata: ['client_id' => $client->id],
+            source: 'web',
+        );
+
         return redirect()->route('sso.clients.index')
             ->with('success', "Client \"{$client->name}\" berhasil dihapus.");
+    }
+
+    protected function snapshot(Client $client): array
+    {
+        return [
+            'name' => $client->name,
+            'redirect_uris' => $client->redirect_uris ?? [],
+            'grant_types' => $client->grant_types ?? [],
+            'confidential' => $client->confidential(),
+        ];
     }
 }

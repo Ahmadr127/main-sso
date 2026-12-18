@@ -16,9 +16,14 @@ return new class extends Migration
             $table->string('username')->nullable()->after('name');
         });
 
-        // Update existing users with a default username based on their email
+        // Update existing users with a default username based on their id
+        // (driver-agnostic agar dapat berjalan di PostgreSQL, MySQL, dan SQLite)
+        $concat = DB::getDriverName() === 'sqlite'
+            ? "('user_' || id)"
+            : "CONCAT('user_', id)";
+
         DB::table('users')->whereNull('username')->update([
-            'username' => DB::raw("CONCAT('user_', id)")
+            'username' => DB::raw($concat)
         ]);
 
         // Make username not null and unique

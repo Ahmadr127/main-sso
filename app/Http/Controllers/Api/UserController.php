@@ -12,25 +12,6 @@ class UserController extends Controller
      *
      * Returns the authenticated user's profile for mobile & SSO clients.
      * Protected by `auth:api` (Laravel Passport Bearer token).
-     *
-     * Response:
-     * {
-     *   "id":               1,
-     *   "name":             "Budi Santoso",
-     *   "nik":              "1234567890",
-     *   "username":         "budi.santoso",
-     *   "email":            "budi@example.com",
-     *   "role": {
-     *     "id": 2,
-     *     "name": "admin",
-     *     "display_name": "Administrator"
-     *   },
-     *   "organization_unit": {
-     *     "id": 3,
-     *     "name": "Instalasi Farmasi",
-     *     "type": "unit"
-     *   }
-     * }
      */
     public function show(Request $request)
     {
@@ -38,20 +19,23 @@ class UserController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => [
-                'id'                => $user->id,
-                'name'              => $user->name,
-                'nik'               => $user->nik,
-                'username'          => $user->username,
-                'email'             => $user->email,
-                'role'              => $user->role?->only(['id', 'name', 'display_name']),
+            'data' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'nik' => $user->nik,
+                'username' => $user->username,
+                'email' => $user->email,
+                'role' => $user->role?->only(['id', 'name', 'display_name']),
                 'organization_unit' => $user->organizationUnit
                     ? [
-                        'id'   => $user->organizationUnit->id,
+                        'id' => $user->organizationUnit->id,
                         'name' => $user->organizationUnit->name,
                         'type' => $user->organizationUnit->type?->name ?? null,
                     ]
                     : null,
+                // Field aditif untuk sinkronisasi (field lama tidak berubah)
+                'sync_version' => (int) $user->sync_version,
+                'updated_at' => $user->updated_at?->toIso8601String(),
             ],
         ]);
     }

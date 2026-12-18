@@ -3,11 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\OrganizationType;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class OrganizationTypeController extends Controller
 {
+    public function __construct(protected AuditLogger $audit)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = OrganizationType::query();
@@ -22,7 +27,7 @@ class OrganizationTypeController extends Controller
         }
 
         $types = $query->orderBy('level')->paginate(10)->withQueryString();
-        
+
         return view('organization-types.index', compact('types'));
     }
 
@@ -44,12 +49,25 @@ class OrganizationTypeController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        OrganizationType::create([
+        $type = OrganizationType::create([
             'name' => $request->name,
             'display_name' => $request->display_name,
             'level' => $request->level,
             'description' => $request->description
         ]);
+
+        $new = $this->snapshot($type);
+
+        $this->audit->log(
+            event: 'organization_type.created',
+            category: 'organization',
+            description: "Tipe organisasi {$type->name} dibuat",
+            subject: $type,
+            old: [],
+            new: $new,
+            changedFields: array_keys($new),
+            source: 'web',
+        );
 
         return redirect()->route('organization-types.index')->with('success', 'Tipe Organisasi berhasil dibuat!');
     }
@@ -72,12 +90,26 @@ class OrganizationTypeController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
+        $old = $this->snapshot($organizationType);
+
         $organizationType->update([
             'name' => $request->name,
             'display_name' => $request->display_name,
             'level' => $request->level,
             'description' => $request->description
         ]);
+
+        $new = $this->snapshot($organizationType);
+
+        $this->audit->log(
+            event: 'organization_type.updated',
+            category: 'organization',
+            description: "Tipe organisasi {$organizationType->name} diperbarui",
+            subject: $organizationType,
+            old: $old,
+            new: $new,
+            source: 'web',
+        );
 
         return redirect()->route('organization-types.index')->with('success', 'Tipe Organisasi berhasil diperbarui!');
     }
@@ -89,7 +121,31 @@ class OrganizationTypeController extends Controller
             return redirect()->route('organization-types.index')->with('error', 'Tipe organisasi tidak dapat dihapus karena masih digunakan!');
         }
 
+        $old = $this->snapshot($organizationType);
+
         $organizationType->delete();
+
+        $this->audit->log(
+            event: 'organization_type.deleted',
+            category: 'organization',
+            description: "Tipe organisasi {$organizationType->name} dihapus",
+            subject: $organizationType,
+            old: $old,
+            new: [],
+            changedFields: array_keys($old),
+            source: 'web',
+        );
+
         return redirect()->route('organization-types.index')->with('success', 'Tipe Organisasi berhasil dihapus!');
+    }
+
+    protected function snapshot(OrganizationType $type): array
+    {
+        return [
+            'name' => $type->name,
+            'display_name' => $type->display_name,
+            'level' => $type->level,
+            'description' => $type->description,
+        ];
     }
 }

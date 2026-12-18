@@ -4,11 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Role;
 use App\Models\Permission;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class RoleController extends Controller
 {
+    public function __construct(protected AuditLogger $audit)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = Role::with('permissions');
@@ -32,7 +37,7 @@ class RoleController extends Controller
         }
 
         $roles = $query->latest()->paginate(10)->withQueryString();
-        
+
         return view('roles.index', compact('roles'));
     }
 
@@ -65,6 +70,21 @@ class RoleController extends Controller
             $role->permissions()->attach($request->permissions);
         }
 
+        $role->load('permissions');
+
+        $new = $this->snapshot($role);
+
+        $this->audit->log(
+            event: 'role.created',
+            category: 'access_control',
+            description: "Role {$role->name} dibuat",
+            subject: $role,
+            old: [],
+            new: $new,
+            changedFields: array_keys($new),
+            source: 'web',
+        );
+
         return redirect()->route('roles.index')->with('success', 'Role berhasil dibuat!');
     }
 
@@ -87,6 +107,9 @@ class RoleController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
+        $role->load('permissions');
+        $old = $this->snapshot($role);
+
         $role->update([
             'name' => $request->name,
             'display_name' => $request->display_name,
@@ -95,12 +118,50 @@ class RoleController extends Controller
 
         $role->permissions()->sync($request->permissions ?? []);
 
+        $role->load('permissions');
+        $new = $this->snapshot($role);
+
+        $this->audit->log(
+            event: 'role.updated',
+            category: 'access_control',
+            description: "Role {$role->name} diperbarui",
+            subject: $role,
+            old: $old,
+            new: $new,
+            source: 'web',
+        );
+
         return redirect()->route('roles.index')->with('success', 'Role berhasil diperbarui!');
     }
 
     public function destroy(Role $role)
     {
+        $role->load('permissions');
+        $old = $this->snapshot($role);
+
         $role->delete();
+
+        $this->audit->log(
+            event: 'role.deleted',
+            category: 'access_control',
+            description: "Role {$role->name} dihapus",
+            subject: $role,
+            old: $old,
+            new: [],
+            changedFields: array_keys($old),
+            source: 'web',
+        );
+
         return redirect()->route('roles.index')->with('success', 'Role berhasil dihapus!');
+    }
+
+    protected function snapshot(Role $role): array
+    {
+        return [
+            'name' => $role->name,
+            'display_name' => $role->display_name,
+            'description' => $role->description,
+            'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
+        ];
     }
 }

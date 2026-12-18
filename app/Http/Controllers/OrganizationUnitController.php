@@ -5,11 +5,16 @@ namespace App\Http\Controllers;
 use App\Models\OrganizationType;
 use App\Models\OrganizationUnit;
 use App\Models\User;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class OrganizationUnitController extends Controller
 {
+    public function __construct(protected AuditLogger $audit)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = OrganizationUnit::with(['type', 'parent', 'head']);
@@ -70,7 +75,7 @@ class OrganizationUnitController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        OrganizationUnit::create([
+        $unit = OrganizationUnit::create([
             'name' => $request->name,
             'code' => strtoupper($request->code),
             'type_id' => $request->type_id,
@@ -79,6 +84,20 @@ class OrganizationUnitController extends Controller
             'description' => $request->description,
             'is_active' => $request->has('is_active')
         ]);
+
+        $unit->load(['type', 'parent', 'head']);
+        $new = $this->snapshot($unit);
+
+        $this->audit->log(
+            event: 'organization_unit.created',
+            category: 'organization',
+            description: "Unit organisasi {$unit->code} dibuat",
+            subject: $unit,
+            old: [],
+            new: $new,
+            changedFields: array_keys($new),
+            source: 'web',
+        );
 
         return redirect()->route('organization-units.index')->with('success', 'Unit Organisasi berhasil dibuat!');
     }
@@ -137,6 +156,9 @@ class OrganizationUnitController extends Controller
             return redirect()->back()->with('error', 'Unit tidak bisa menjadi parent dari dirinya sendiri!')->withInput();
         }
 
+        $organizationUnit->load(['type', 'parent', 'head']);
+        $old = $this->snapshot($organizationUnit);
+
         $organizationUnit->update([
             'name' => $request->name,
             'code' => strtoupper($request->code),
@@ -146,6 +168,19 @@ class OrganizationUnitController extends Controller
             'description' => $request->description,
             'is_active' => $request->has('is_active')
         ]);
+
+        $organizationUnit->load(['type', 'parent', 'head']);
+        $new = $this->snapshot($organizationUnit);
+
+        $this->audit->log(
+            event: 'organization_unit.updated',
+            category: 'organization',
+            description: "Unit organisasi {$organizationUnit->code} diperbarui",
+            subject: $organizationUnit,
+            old: $old,
+            new: $new,
+            source: 'web',
+        );
 
         return redirect()->route('organization-units.index')->with('success', 'Unit Organisasi berhasil diperbarui!');
     }
@@ -162,7 +197,22 @@ class OrganizationUnitController extends Controller
             return redirect()->route('organization-units.index')->with('error', 'Unit tidak dapat dihapus karena masih memiliki anggota!');
         }
 
+        $organizationUnit->load(['type', 'parent', 'head']);
+        $old = $this->snapshot($organizationUnit);
+
         $organizationUnit->delete();
+
+        $this->audit->log(
+            event: 'organization_unit.deleted',
+            category: 'organization',
+            description: "Unit organisasi {$organizationUnit->code} dihapus",
+            subject: $organizationUnit,
+            old: $old,
+            new: [],
+            changedFields: array_keys($old),
+            source: 'web',
+        );
+
         return redirect()->route('organization-units.index')->with('success', 'Unit Organisasi berhasil dihapus!');
     }
 
@@ -180,7 +230,20 @@ class OrganizationUnitController extends Controller
         }
 
         $user = User::find($request->user_id);
+        $oldUnitId = $user->organization_unit_id;
         $user->update(['organization_unit_id' => $organizationUnit->id]);
+
+        $this->audit->log(
+            event: 'organization_unit.member_added',
+            category: 'organization',
+            description: "User {$user->name} ditambahkan ke unit {$organizationUnit->code}",
+            subject: $organizationUnit,
+            old: ['organization_unit_id' => $oldUnitId],
+            new: ['organization_unit_id' => $organizationUnit->id, 'user_id' => $user->id, 'user_name' => $user->name],
+            changedFields: ['organization_unit_id', 'user_id'],
+            metadata: ['user_id' => $user->id, 'unit_id' => $organizationUnit->id, 'unit_code' => $organizationUnit->code],
+            source: 'web',
+        );
 
         return redirect()->route('organization-units.show', $organizationUnit)
             ->with('success', "User {$user->name} berhasil ditambahkan ke unit!");
@@ -199,6 +262,18 @@ class OrganizationUnitController extends Controller
 
         $user->update(['organization_unit_id' => null]);
 
+        $this->audit->log(
+            event: 'organization_unit.member_removed',
+            category: 'organization',
+            description: "User {$user->name} dihapus dari unit {$organizationUnit->code}",
+            subject: $organizationUnit,
+            old: ['organization_unit_id' => $organizationUnit->id, 'user_id' => $user->id, 'user_name' => $user->name],
+            new: ['organization_unit_id' => null],
+            changedFields: ['organization_unit_id', 'user_id'],
+            metadata: ['user_id' => $user->id, 'unit_id' => $organizationUnit->id, 'unit_code' => $organizationUnit->code],
+            source: 'web',
+        );
+
         return redirect()->route('organization-units.show', $organizationUnit)
             ->with('success', "User {$user->name} berhasil dihapus dari unit!");
     }
@@ -216,11 +291,42 @@ class OrganizationUnitController extends Controller
             return redirect()->back()->with('error', 'User tidak valid!');
         }
 
+        $oldHead = $organizationUnit->head_id ? User::find($organizationUnit->head_id) : null;
         $organizationUnit->update(['head_id' => $request->head_id]);
 
-        $headName = $request->head_id ? User::find($request->head_id)->name : 'Tidak ada';
+        $newHead = $request->head_id ? User::find($request->head_id) : null;
+        $headName = $newHead ? $newHead->name : 'Tidak ada';
+
+        $this->audit->log(
+            event: 'organization_unit.head_changed',
+            category: 'organization',
+            description: "Kepala unit {$organizationUnit->code} diubah menjadi {$headName}",
+            subject: $organizationUnit,
+            old: ['head_id' => $oldHead?->id, 'head_name' => $oldHead?->name],
+            new: ['head_id' => $newHead?->id, 'head_name' => $newHead?->name],
+            changedFields: ['head_id'],
+            metadata: ['unit_id' => $organizationUnit->id, 'unit_code' => $organizationUnit->code],
+            source: 'web',
+        );
+
         return redirect()->route('organization-units.show', $organizationUnit)
             ->with('success', "Kepala unit berhasil diubah menjadi: {$headName}");
+    }
+
+    protected function snapshot(OrganizationUnit $unit): array
+    {
+        return [
+            'name' => $unit->name,
+            'code' => $unit->code,
+            'type_id' => $unit->type_id,
+            'type' => $unit->type?->name,
+            'parent_id' => $unit->parent_id,
+            'parent' => $unit->parent?->code,
+            'head_id' => $unit->head_id,
+            'head' => $unit->head?->name,
+            'description' => $unit->description,
+            'is_active' => (bool) $unit->is_active,
+        ];
     }
 
     /**

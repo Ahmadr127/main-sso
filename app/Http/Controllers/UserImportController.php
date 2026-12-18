@@ -6,9 +6,13 @@ use App\Models\User;
 use App\Models\Role;
 use App\Models\OrganizationUnit;
 use App\Models\Permission;
+use App\Services\Audit\AuditContext;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -45,11 +49,18 @@ class UserImportController extends Controller
         return view('users.import');
     }
 
-    public function import(Request $request)
+    public function import(Request $request, AuditLogger $audit, AuditContext $auditContext)
     {
         // Prevent PHP from timing out during large imports
         set_time_limit(0);
         ini_set('memory_limit', '256M');
+
+        $actor = Auth::user();
+
+        // Semua perubahan selama import tercatat dengan sumber "import".
+        $auditContext->set($actor
+            ? AuditLogger::actorFromUser($actor, 'import')
+            : ['source' => 'import', 'actor_type' => 'system', 'actor_label' => 'import', 'client_id' => null]);
 
         try {
             // Validate file
@@ -162,19 +173,24 @@ class UserImportController extends Controller
                     $baseUsername = strtolower(str_replace(' ', '.', preg_replace('/[^A-Za-z0-9\s]/', '', $nameWithoutTitle)));
                     $username = $baseUsername;
                     $counter  = 1;
-                    while (User::where('username', $username)->where('nik', '!=', $nik)->exists()) {
+                    while (User::withTrashed()->where('username', $username)->where('nik', '!=', $nik)->exists()) {
                         $username = $baseUsername . $counter++;
                     }
 
                     // --- Email (unique) ---
                     $email   = $username . '@azra.com';
                     $counter = 1;
-                    while (User::where('email', $email)->where('nik', '!=', $nik)->exists()) {
+                    while (User::withTrashed()->where('email', $email)->where('nik', '!=', $nik)->exists()) {
                         $email = $baseUsername . $counter++ . '@azra.com';
                     }
 
                     // --- Create or Update User ---
-                    $user = User::where('nik', $nik)->first();
+                    $user = User::withTrashed()->where('nik', $nik)->first();
+                    if ($user && $user->trashed()) {
+                        DB::rollBack();
+                        $errors[] = "Baris {$rowNumber}: NIK terdaftar pada user yang sudah dihapus";
+                        continue;
+                    }
                     if ($user) {
                         $user->update([
                             'name'                 => $name,
@@ -184,12 +200,15 @@ class UserImportController extends Controller
                             'organization_unit_id' => $orgUnit ? $orgUnit->id : null,
                         ]);
                     } else {
+                        // Password tidak lagi hardcoded: pakai konfigurasi atau acak per user.
+                        $password = config('sso.import.default_password') ?: Str::random(32);
+
                         $user = User::create([
                             'nik'                  => $nik,
                             'name'                 => $name,
                             'username'             => $username,
                             'email'                => $email,
-                            'password'             => Hash::make('rsazra'),
+                            'password'             => Hash::make($password),
                             'role_id'              => $role->id,
                             'organization_unit_id' => $orgUnit ? $orgUnit->id : null,
                         ]);
@@ -207,6 +226,19 @@ class UserImportController extends Controller
                 }
             }
 
+            $audit->log(
+                event: 'user.import.completed',
+                category: 'user',
+                description: "Import user selesai: {$imported} berhasil, ".count($errors).' gagal',
+                subject: null,
+                old: [],
+                new: ['imported' => $imported, 'failed' => count($errors)],
+                changedFields: ['imported', 'failed'],
+                metadata: ['imported' => $imported, 'failed' => count($errors), 'errors' => array_slice($errors, 0, 10)],
+                actor: $actor ? AuditLogger::actorFromUser($actor, 'import') : null,
+                source: 'import',
+            );
+
             if (!empty($errors)) {
                 return redirect()->route('users.import')
                     ->with('warning', "Import selesai dengan {$imported} user berhasil. Beberapa error: " . implode('; ', array_slice($errors, 0, 5)));
@@ -222,6 +254,8 @@ class UserImportController extends Controller
         } catch (\Exception $e) {
             return redirect()->route('users.import')
                 ->with('error', 'Gagal mengimport file: ' . $e->getMessage());
+        } finally {
+            $auditContext->reset();
         }
     }
 

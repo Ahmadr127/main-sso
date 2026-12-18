@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Models\AuditLog;
 use App\Models\Role;
+use App\Models\User;
+use App\Services\Auth\TokenRevoker;
+use App\Services\Sync\UserSyncService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
@@ -17,11 +21,11 @@ class UserController extends Controller
         // Search filter
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->whereRaw('LOWER(name) LIKE ?', ["%".strtolower($search)."%"])
-                  ->orWhereRaw('LOWER(username) LIKE ?', ["%".strtolower($search)."%"])
-                  ->orWhereRaw('LOWER(email) LIKE ?', ["%".strtolower($search)."%"])
-                  ->orWhereRaw('LOWER(nik) LIKE ?', ["%".strtolower($search)."%"]);
+            $query->where(function ($q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', ['%'.strtolower($search).'%'])
+                    ->orWhereRaw('LOWER(username) LIKE ?', ['%'.strtolower($search).'%'])
+                    ->orWhereRaw('LOWER(email) LIKE ?', ['%'.strtolower($search).'%'])
+                    ->orWhereRaw('LOWER(nik) LIKE ?', ['%'.strtolower($search).'%']);
             });
         }
 
@@ -47,6 +51,7 @@ class UserController extends Controller
     public function create()
     {
         $roles = Role::all();
+
         return view('users.create', compact('roles'));
     }
 
@@ -58,7 +63,7 @@ class UserController extends Controller
             'username' => 'required|string|max:255|unique:users',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|confirmed',
-            'role_id' => 'required|exists:roles,id'
+            'role_id' => 'required|exists:roles,id',
         ]);
 
         if ($validator->fails()) {
@@ -71,7 +76,7 @@ class UserController extends Controller
             'username' => $request->username,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role_id' => $request->role_id
+            'role_id' => $request->role_id,
         ]);
 
         return redirect()->route('users.index')->with('success', 'User berhasil dibuat!');
@@ -80,6 +85,7 @@ class UserController extends Controller
     public function edit(User $user)
     {
         $roles = Role::all();
+
         return view('users.edit', compact('user', 'roles'));
     }
 
@@ -87,11 +93,11 @@ class UserController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'nik' => 'nullable|string|max:50|unique:users,nik,' . $user->id,
-            'username' => 'required|string|max:255|unique:users,username,' . $user->id,
-            'email' => 'required|string|email|max:255|unique:users,email,' . $user->id,
+            'nik' => 'nullable|string|max:50|unique:users,nik,'.$user->id,
+            'username' => 'required|string|max:255|unique:users,username,'.$user->id,
+            'email' => 'required|string|email|max:255|unique:users,email,'.$user->id,
             'password' => 'nullable|string|confirmed',
-            'role_id' => 'required|exists:roles,id'
+            'role_id' => 'required|exists:roles,id',
         ]);
 
         if ($validator->fails()) {
@@ -103,7 +109,7 @@ class UserController extends Controller
             'nik' => $request->nik,
             'username' => $request->username,
             'email' => $request->email,
-            'role_id' => $request->role_id
+            'role_id' => $request->role_id,
         ];
 
         if ($request->filled('password')) {
@@ -122,8 +128,47 @@ class UserController extends Controller
             return redirect()->route('users.index')->with('error', 'Tidak dapat menghapus akun sendiri!');
         }
 
-        $user->delete();
+        DB::transaction(function () use ($user) {
+            $user->delete();
+            app(TokenRevoker::class)->revokeForUser($user->id);
+        });
+
         return redirect()->route('users.index')->with('success', 'User berhasil dihapus!');
     }
-}
 
+    /**
+     * Riwayat perubahan user (tampilan terfilter dari audit_logs).
+     */
+    public function history(Request $request, int $user)
+    {
+        $user = User::withTrashed()->with(['role', 'organizationUnit'])->findOrFail($user);
+
+        $query = AuditLog::query()
+            ->where('subject_type', 'user')
+            ->where('subject_id', (string) $user->id)
+            ->whereIn('event', UserSyncService::HISTORY_EVENTS);
+
+        if ($request->filled('event')) {
+            $query->where('event', $request->event);
+        }
+
+        if ($request->filled('source')) {
+            $query->where('source', $request->source);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->where('created_at', '>=', $request->date_from.' 00:00:00');
+        }
+
+        if ($request->filled('date_to')) {
+            $query->where('created_at', '<=', $request->date_to.' 23:59:59');
+        }
+
+        $logs = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
+
+        $events = UserSyncService::HISTORY_EVENTS;
+        $sources = ['web', 'api', 'sync', 'import', 'cli', 'system'];
+
+        return view('users.history', compact('user', 'logs', 'events', 'sources'));
+    }
+}
