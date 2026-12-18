@@ -148,7 +148,7 @@
             <tr>
                 <td class="px-4 py-2 font-medium text-gray-700 align-top">{{ $row['label'] }}</td>
                 <td class="px-4 py-2 align-top text-red-700 bg-red-50/50 break-words">{{ $row['before'] }}</td>
-                <td class="px-4 py-2 align-top text-green-700 bg-green-50/50 break-words">{{ $row['after'] }}</td>
+                <td class="px-4 py-2 align-top text-teal-700 bg-teal-50/50 break-words">{{ $row['after'] }}</td>
             </tr>
             @endforeach
         </tbody>

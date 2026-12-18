@@ -31,10 +31,13 @@ Tambahkan ENV berikut ke file `.env`:
 
 ```env
 # SSO Configuration
-SSO_BASE_URL=http://localhost
+SSO_BASE_URL=http://127.0.0.1:8000
 SSO_CLIENT_ID=<client_id_dari_halaman_sso_clients>
 SSO_CLIENT_SECRET=<client_secret_yang_muncul_saat_daftar>
-SSO_REDIRECT_URI=http://your-app.test/auth/sso/callback
+# CONTOH lokal (client jalan di port 8001). Nilai HARUS sama persis dengan
+# Redirect URI yang didaftarkan untuk client ini di dashboard SSO (SSO Clients).
+# Production: ganti dengan https://domain-client/auth/sso/callback sesuai aplikasi client.
+SSO_REDIRECT_URI=http://127.0.0.1:8001/auth/sso/callback
 
 # WAJIB: beri nama unik agar session tidak bentrok dengan app lain di domain sama
 SESSION_COOKIE=nama_app_session
@@ -258,6 +261,15 @@ data user dua arah: `GET /api/sync/users` (pull inkremental bercursor, termasuk 
 Kontrak lengkap (contoh request/response, kode error, retry, resolusi konflik):
 [docs/sync-integration-guide.md](docs/sync-integration-guide.md) ·
 kit referensi client: [docs/client-sync-kit/](docs/client-sync-kit/README.md).
+
+**Integrasi di aplikasi client (pola minimal, direkomendasikan):** cukup salin satu trait
+`docs/client-sync-kit/SyncsSsoUser.php` ke `app/Traits/`, pakai di model `User`, tambahkan
+kolom `sso_id`/`sso_sync_version`/`sso_synced_at` (+ soft delete), dan set `.env`:
+`SSO_SYNC_ENABLED=true`, `SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`. Setiap
+create/update/delete user di client langsung dikirim ke SSO (realtime, tanpa tabel
+outbox/command/scheduler). Konsekuensi: bila SSO tidak terjangkau, kegagalan hanya
+dicatat di log client (tidak ada retry); untuk kebutuhan tahan-offline, pakai pola
+outbox + `sso:sync` yang juga didokumentasikan di kit.
 
 ---
 

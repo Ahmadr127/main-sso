@@ -8,26 +8,26 @@
     <link rel="icon" type="image/x-icon" href="{{ asset('images/logo.png') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
-<body class="bg-gradient-to-br from-green-50 to-gray-100 min-h-screen flex items-center justify-center p-4">
+<body class="bg-gradient-to-br from-teal-50 to-gray-100 min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-md">
 
         {{-- Card --}}
         <div class="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
 
             {{-- Header --}}
-            <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-5 text-center">
+            <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-5 text-center">
                 <div class="w-14 h-14 bg-white rounded-xl flex items-center justify-center mx-auto mb-3 shadow-sm">
                     <img src="{{ asset('images/logo.png') }}" alt="Logo" class="h-10 w-auto object-contain">
                 </div>
                 <h1 class="text-white font-bold text-lg">SSO — Single Sign-On</h1>
-                <p class="text-green-100 text-sm">Permintaan Akses Aplikasi</p>
+                <p class="text-teal-100 text-sm">Permintaan Akses Aplikasi</p>
             </div>
 
             <div class="p-6 space-y-4">
 
                 {{-- User Info --}}
                 <div class="flex items-center space-x-3 bg-gray-50 rounded-xl px-4 py-3 border border-gray-200">
-                    <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center flex-shrink-0">
+                    <div class="w-10 h-10 bg-teal-600 rounded-full flex items-center justify-center flex-shrink-0">
                         <i class="fas fa-user text-white text-sm"></i>
                     </div>
                     <div>
@@ -35,7 +35,7 @@
                         <div class="text-xs text-gray-500">{{ auth()->user()->username ?? auth()->user()->email }}</div>
                     </div>
                     <div class="ml-auto">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-teal-100 text-teal-700">
                             <i class="fas fa-check-circle mr-1"></i> Terautentikasi
                         </span>
                     </div>
@@ -45,7 +45,7 @@
                 <div class="text-center py-2">
                     <div class="text-2xl mb-2">🔗</div>
                     <p class="text-gray-700 text-sm">
-                        Aplikasi <strong class="text-green-700">{{ $client->name }}</strong>
+                        Aplikasi <strong class="text-teal-700">{{ $client->name }}</strong>
                         meminta akses ke akun SSO Anda.
                     </p>
                 </div>
@@ -101,7 +101,7 @@
                         <input type="hidden" name="client_id" value="{{ $client->id }}">
                         <input type="hidden" name="auth_token" value="{{ $authToken }}">
                         <button type="submit"
-                                class="w-full px-4 py-2.5 text-sm font-semibold text-white bg-green-600 hover:bg-green-700 rounded-xl transition-colors shadow-sm">
+                                class="w-full px-4 py-2.5 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors shadow-sm">
                             <i class="fas fa-check mr-1"></i> Izinkan Akses
                         </button>
                     </form>

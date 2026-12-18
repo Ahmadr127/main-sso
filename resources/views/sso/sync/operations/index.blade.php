@@ -5,16 +5,16 @@
 @section('content')
 <div class="max-w-7xl mx-auto space-y-4">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
                 <h1 class="text-xl font-bold text-white"><i class="fas fa-list-check mr-2"></i>Operasi Sinkronisasi</h1>
-                <p class="text-green-100 text-sm mt-1">Riwayat operasi push (create/update/delete) dari client termasuk hasil idempotency</p>
+                <p class="text-teal-100 text-sm mt-1">Riwayat operasi push (create/update/delete) dari client termasuk hasil idempotency</p>
             </div>
             <div class="flex gap-2">
-                <a href="{{ route('sso.sync.clients.index') }}" class="inline-flex items-center px-4 py-2 bg-white text-green-700 text-sm font-semibold rounded-lg hover:bg-green-50">
+                <a href="{{ route('sso.sync.clients.index') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 text-sm font-semibold rounded-lg hover:bg-teal-50">
                     <i class="fas fa-plug mr-2"></i> Klien Sinkronisasi
                 </a>
-                <a href="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center px-4 py-2 bg-green-500/40 text-white text-sm font-semibold rounded-lg hover:bg-green-500/60 border border-green-400">
+                <a href="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
                     <i class="fas fa-triangle-exclamation mr-2"></i> Konflik
                 </a>
             </div>
@@ -48,7 +48,7 @@
                     @endforeach
                 </select>
             </div>
-            <button type="submit" class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+            <button type="submit" class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                 <i class="fas fa-filter mr-2"></i> Filter
             </button>
             <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg">Reset</a>
@@ -97,7 +97,7 @@
                         </td>
                         <td class="px-4 py-3">
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold
-                                @if($op->status === 'succeeded') bg-green-100 text-green-700
+                                @if($op->status === 'succeeded') bg-teal-100 text-teal-700
                                 @elseif($op->status === 'conflict') bg-yellow-100 text-yellow-800
                                 @else bg-red-100 text-red-700 @endif">
                                 {{ $op->status }} ({{ $op->http_status }})

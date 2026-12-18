@@ -16,7 +16,7 @@
             </div>
 
             @if(session('success'))
-                <div class="mb-4 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded">
+                <div class="mb-4 bg-teal-100 border border-teal-400 text-teal-700 px-4 py-3 rounded">
                     {{ session('success') }}
                 </div>
             @endif
@@ -151,7 +151,7 @@
                         Batal
                     </a>
                     <button type="submit" 
-                            class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg flex items-center"
+                            class="px-6 py-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-lg flex items-center"
                             id="submitBtn">
                         <span id="submitText">Import Users</span>
                         <span id="submitSpinner" class="hidden ml-2">
@@ -171,7 +171,7 @@
                         <!-- Spinner Animation -->
                         <div class="relative w-16 h-16 mb-4">
                             <div class="absolute inset-0 rounded-full border-4 border-gray-200"></div>
-                            <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-green-600 border-r-green-600 animate-spin"></div>
+                            <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-teal-600 border-r-teal-600 animate-spin"></div>
                         </div>
                         
                         <h3 class="text-lg font-semibold text-gray-900 mb-2">Sedang Mengimport Data</h3>
@@ -179,7 +179,7 @@
                         
                         <!-- Progress Bar -->
                         <div class="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
-                            <div class="bg-green-600 h-full rounded-full animate-pulse" style="width: 100%;"></div>
+                            <div class="bg-teal-600 h-full rounded-full animate-pulse" style="width: 100%;"></div>
                         </div>
                         
                         <p class="text-xs text-gray-500 mt-3">Jangan tutup halaman ini</p>

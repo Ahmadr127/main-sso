@@ -5,22 +5,22 @@
 @section('content')
 <div class="max-w-7xl mx-auto space-y-4">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
                 <h1 class="text-xl font-bold text-white"><i class="fas fa-arrows-rotate mr-2"></i>Klien Sinkronisasi</h1>
-                <p class="text-green-100 text-sm mt-1">Atur client yang boleh membaca dan mengubah data user lewat Sync API</p>
+                <p class="text-teal-100 text-sm mt-1">Atur client yang boleh membaca dan mengubah data user lewat Sync API</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center px-4 py-2 bg-green-500/40 text-white text-sm font-semibold rounded-lg hover:bg-green-500/60 border border-green-400">
+                <a href="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
                     <i class="fas fa-triangle-exclamation mr-2"></i> Konflik
                     @if(array_sum($openConflicts->all()) > 0)
                         <span class="ml-2 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-xs">{{ array_sum($openConflicts->all()) }}</span>
                     @endif
                 </a>
-                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-green-500/40 text-white text-sm font-semibold rounded-lg hover:bg-green-500/60 border border-green-400">
+                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
                     <i class="fas fa-list-check mr-2"></i> Operasi
                 </a>
-                <a href="{{ route('sso.integration-guide') }}" class="inline-flex items-center px-4 py-2 bg-white text-green-700 text-sm font-semibold rounded-lg hover:bg-green-50">
+                <a href="{{ route('sso.integration-guide') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 text-sm font-semibold rounded-lg hover:bg-teal-50">
                     <i class="fas fa-book mr-2"></i> Panduan Sinkronisasi
                 </a>
             </div>
@@ -61,7 +61,7 @@
                                     @if($client->revoked)
                                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Dicabut</span>
                                     @else
-                                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Client Aktif</span>
+                                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">Client Aktif</span>
                                     @endif
                                     @if(! $client->confidential())
                                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">Non-confidential</span>
@@ -70,7 +70,7 @@
                             </td>
                             <td class="px-4 py-3">
                                 @if($enabled)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">
                                         <i class="fas fa-check-circle mr-1"></i> Aktif
                                     </span>
                                 @else
@@ -104,7 +104,7 @@
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <button type="button" @click="open = true"
-                                        class="inline-flex items-center px-3 py-1.5 text-xs font-semibold bg-green-50 hover:bg-green-100 text-green-700 rounded-lg">
+                                        class="inline-flex items-center px-3 py-1.5 text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg">
                                     <i class="fas fa-gear mr-1"></i> Atur
                                 </button>
 
@@ -157,7 +157,7 @@
 
                                             <div class="flex justify-end gap-2">
                                                 <button type="button" @click="open = false" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg text-sm font-semibold">Batal</button>
-                                                <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold">Simpan</button>
+                                                <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold">Simpan</button>
                                             </div>
                                         </form>
                                     </div>

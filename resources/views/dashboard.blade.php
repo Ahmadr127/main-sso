@@ -64,13 +64,13 @@
                 @endif
                 
                 @if($user->hasPermission('manage_roles'))
-                <a href="{{ route('roles.index') }}" class="flex items-center p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors group">
-                    <div class="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center mr-4 group-hover:bg-green-700 transition-colors">
+                <a href="{{ route('roles.index') }}" class="flex items-center p-4 bg-teal-50 rounded-lg hover:bg-teal-100 transition-colors group">
+                    <div class="w-10 h-10 bg-teal-600 rounded-lg flex items-center justify-center mr-4 group-hover:bg-teal-700 transition-colors">
                         <i class="fas fa-user-tag text-white"></i>
                     </div>
                     <div>
-                        <div class="text-green-900 font-medium">Kelola Role</div>
-                        <div class="text-sm text-green-600">Manajemen role pengguna</div>
+                        <div class="text-teal-900 font-medium">Kelola Role</div>
+                        <div class="text-sm text-teal-600">Manajemen role pengguna</div>
                     </div>
                 </a>
                 @endif

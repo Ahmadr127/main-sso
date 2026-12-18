@@ -22,7 +22,6 @@ class AuthenticateSyncClient
         try {
             $guard = Auth::guard('api');
             $client = $guard->client();
-            $user = $guard->user();
         } catch (\Throwable) {
             $client = null;
         }
@@ -32,6 +31,20 @@ class AuthenticateSyncClient
                 'code' => 'unauthenticated',
                 'message' => 'Bearer token client tidak valid atau tidak disertakan.',
             ], 401);
+        }
+
+        // Token client_credentials: claim `sub` = client ID. Jangan panggil
+        // $guard->user() untuk token jenis ini: Passport akan mencari user
+        // dengan id = UUID client, yang melempar QueryException di PostgreSQL
+        // (invalid input syntax for type bigint pada users.id).
+        $subject = $this->tokenSubject($request);
+
+        if ($subject !== null && $subject !== (string) $client->id) {
+            try {
+                $user = $guard->user();
+            } catch (\Throwable) {
+                $user = null;
+            }
         }
 
         if ($user !== null) {
@@ -68,5 +81,28 @@ class AuthenticateSyncClient
         }
 
         return $response;
+    }
+
+    /**
+     * Ambil claim `sub` dari JWT Bearer (tanpa verifikasi — validasi kriptografis
+     * sudah dilakukan TokenGuard/League saat $guard->client() dipanggil).
+     */
+    protected function tokenSubject(Request $request): ?string
+    {
+        $bearer = $request->bearerToken();
+
+        if (! $bearer || substr_count($bearer, '.') !== 2) {
+            return null;
+        }
+
+        $payload = base64_decode(strtr(explode('.', $bearer)[1], '-_', '+/'), true);
+
+        if ($payload === false) {
+            return null;
+        }
+
+        $claims = json_decode($payload, true);
+
+        return isset($claims['sub']) ? (string) $claims['sub'] : null;
     }
 }

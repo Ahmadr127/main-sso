@@ -79,8 +79,8 @@
         id="{{ $inputId }}"
         @click="toggle()"
         :disabled="{{ $disabled ? 'true' : 'false' }}"
-        class="relative w-full bg-white border border-gray-300 rounded-md shadow-sm pl-3 pr-10 py-2 text-left cursor-pointer focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500 sm:text-sm {{ $disabled ? 'bg-gray-100 cursor-not-allowed' : '' }}"
-        :class="{ 'ring-1 ring-green-500 border-green-500': open }"
+        class="relative w-full bg-white border border-gray-300 rounded-md shadow-sm pl-3 pr-10 py-2 text-left cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 sm:text-sm {{ $disabled ? 'bg-gray-100 cursor-not-allowed' : '' }}"
+        :class="{ 'ring-1 ring-teal-500 border-teal-500': open }"
     >
         <span x-text="displayText" class="block truncate" :class="{ 'text-gray-400': !selectedValue }"></span>
         <span class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
@@ -114,7 +114,7 @@
                     @keydown.escape="close()"
                     @keydown.enter.prevent="selectFirst()"
                     placeholder="Cari..."
-                    class="w-full pl-8 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-green-500 focus:border-green-500"
+                    class="w-full pl-8 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500"
                 >
             </div>
         </div>
@@ -125,11 +125,11 @@
             <template x-if="emptyOption !== null">
                 <li
                     @click="select(null)"
-                    class="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-green-50"
-                    :class="{ 'bg-green-50 text-green-900': selectedValue === null }"
+                    class="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-teal-50"
+                    :class="{ 'bg-teal-50 text-teal-900': selectedValue === null }"
                 >
                     <span class="block truncate text-gray-500" x-text="emptyOption || '-- Tidak Ada --'"></span>
-                    <span x-show="selectedValue === null" class="absolute inset-y-0 right-0 flex items-center pr-4 text-green-600">
+                    <span x-show="selectedValue === null" class="absolute inset-y-0 right-0 flex items-center pr-4 text-teal-600">
                         <i class="fas fa-check text-xs"></i>
                     </span>
                 </li>
@@ -139,12 +139,12 @@
             <template x-for="(option, index) in filteredOptions" :key="option.value">
                 <li
                     @click="select(option.value)"
-                    class="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-green-50"
-                    :class="{ 'bg-green-100 text-green-900': selectedValue == option.value }"
+                    class="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-teal-50"
+                    :class="{ 'bg-teal-100 text-teal-900': selectedValue == option.value }"
                 >
                     <span class="block truncate" x-text="option.label"></span>
                     <span x-show="option.group" class="text-xs text-gray-400 ml-1" x-text="'(' + option.group + ')'"></span>
-                    <span x-show="selectedValue == option.value" class="absolute inset-y-0 right-0 flex items-center pr-4 text-green-600">
+                    <span x-show="selectedValue == option.value" class="absolute inset-y-0 right-0 flex items-center pr-4 text-teal-600">
                         <i class="fas fa-check text-xs"></i>
                     </span>
                 </li>

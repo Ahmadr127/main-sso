@@ -67,7 +67,7 @@
 
         @if($auditLog->isUserSubject() && $subjectUser && auth()->user()->hasPermission('view_user_history'))
         <div class="mt-4 pt-4 border-t border-gray-100">
-            <a href="{{ route('users.history', $subjectUser->id) }}" class="inline-flex items-center text-sm font-semibold text-green-700 hover:text-green-900">
+            <a href="{{ route('users.history', $subjectUser->id) }}" class="inline-flex items-center text-sm font-semibold text-teal-700 hover:text-teal-900">
                 <i class="fas fa-history mr-2"></i> Lihat riwayat lengkap user {{ $subjectUser->name }}
             </a>
         </div>

@@ -13,7 +13,7 @@
                         <span class="inline-flex px-3 py-1 text-sm font-semibold rounded 
                             @if($organizationUnit->type->level == 1) bg-purple-100 text-purple-800
                             @elseif($organizationUnit->type->level == 2) bg-blue-100 text-blue-800
-                            @elseif($organizationUnit->type->level == 3) bg-green-100 text-green-800
+                            @elseif($organizationUnit->type->level == 3) bg-teal-100 text-teal-800
                             @elseif($organizationUnit->type->level == 4) bg-yellow-100 text-yellow-800
                             @else bg-gray-100 text-gray-800
                             @endif">
@@ -23,7 +23,7 @@
                             {{ $organizationUnit->code }}
                         </span>
                         @if($organizationUnit->is_active)
-                            <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Aktif</span>
+                            <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-teal-100 text-teal-800">Aktif</span>
                         @else
                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">Non-Aktif</span>
                         @endif
@@ -70,12 +70,12 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-4 bg-white border-b border-gray-200">
                     <h3 class="text-lg font-semibold text-gray-900 mb-3">
-                        <i class="fas fa-user-tie text-green-600 mr-2"></i>Kepala Unit
+                        <i class="fas fa-user-tie text-teal-600 mr-2"></i>Kepala Unit
                     </h3>
                     
                     @if($organizationUnit->head)
-                        <div class="flex items-center p-3 bg-green-50 rounded-lg mb-3">
-                            <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center mr-3">
+                        <div class="flex items-center p-3 bg-teal-50 rounded-lg mb-3">
+                            <div class="w-10 h-10 bg-teal-600 rounded-full flex items-center justify-center mr-3">
                                 <i class="fas fa-user text-white"></i>
                             </div>
                             <div>
@@ -102,7 +102,7 @@
                                     empty-option="-- Tidak Ada --"
                                 />
                             </div>
-                            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm h-[38px]">
+                            <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm h-[38px]">
                                 Simpan
                             </button>
                         </div>
@@ -159,7 +159,7 @@
                                     :required="true"
                                 />
                             </div>
-                            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm whitespace-nowrap h-[38px]">
+                            <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm whitespace-nowrap h-[38px]">
                                 <i class="fas fa-plus mr-1"></i> Tambah
                             </button>
                         </div>
@@ -188,7 +188,7 @@
                                             <div>
                                                 <p class="font-medium text-gray-900">{{ $member->name }}</p>
                                                 @if($organizationUnit->head_id == $member->id)
-                                                    <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded bg-green-100 text-green-800">Kepala</span>
+                                                    <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded bg-teal-100 text-teal-800">Kepala</span>
                                                 @endif
                                             </div>
                                         </div>
@@ -203,7 +203,7 @@
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap">
                                         @if($organizationUnit->head_id == $member->id)
-                                            <span class="text-green-600 font-medium">Kepala Unit</span>
+                                            <span class="text-teal-600 font-medium">Kepala Unit</span>
                                         @else
                                             <span class="text-gray-500">Anggota</span>
                                         @endif

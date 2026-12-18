@@ -15,14 +15,14 @@
 @endphp
 <div class="max-w-5xl mx-auto space-y-4">
     <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-history text-green-600 mr-2"></i>Riwayat User</h1>
+        <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-history text-teal-600 mr-2"></i>Riwayat User</h1>
         <div class="flex gap-2">
             @if($user->trashed())
             <span class="inline-flex items-center px-3 py-2 rounded-lg bg-red-100 text-red-700 text-sm font-semibold">
                 <i class="fas fa-user-slash mr-2"></i> Terhapus
             </span>
             @else
-            <span class="inline-flex items-center px-3 py-2 rounded-lg bg-green-100 text-green-700 text-sm font-semibold">
+            <span class="inline-flex items-center px-3 py-2 rounded-lg bg-teal-100 text-teal-700 text-sm font-semibold">
                 <i class="fas fa-user-check mr-2"></i> Aktif
             </span>
             @endif
@@ -35,8 +35,8 @@
     {{-- Identitas user --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <div class="flex items-start gap-4">
-            <div class="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                <span class="text-lg font-bold text-green-700">{{ strtoupper(substr($user->name, 0, 2)) }}</span>
+            <div class="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center flex-shrink-0">
+                <span class="text-lg font-bold text-teal-700">{{ strtoupper(substr($user->name, 0, 2)) }}</span>
             </div>
             <div class="flex-1 min-w-0">
                 <h2 class="text-xl font-bold text-gray-900">{{ $user->name }}</h2>
@@ -101,7 +101,7 @@
             </div>
         </div>
         <div class="mt-3 flex gap-2">
-            <button type="submit" class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+            <button type="submit" class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                 <i class="fas fa-filter mr-2"></i> Filter
             </button>
             <a href="{{ route('users.history', $user->id) }}" class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg">
@@ -141,7 +141,7 @@
                     <div class="font-semibold text-gray-700">{{ $log->created_at?->format('d M Y') }}</div>
                     <div>{{ $log->created_at?->format('H:i:s') }}</div>
                     @if(auth()->user()->hasPermission('view_audit_logs'))
-                        <a href="{{ route('audit-logs.show', $log) }}" class="text-green-700 hover:underline">Detail audit</a>
+                        <a href="{{ route('audit-logs.show', $log) }}" class="text-teal-700 hover:underline">Detail audit</a>
                     @endif
                 </div>
             </div>

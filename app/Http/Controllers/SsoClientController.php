@@ -52,14 +52,21 @@ class SsoClientController extends Controller
     {
         $request->validate([
             'name'         => 'required|string|max:255',
-            'redirect'     => 'required|url',
+            'base_url'     => ['required_without:redirect', 'nullable', 'url'],
+            'redirect'     => ['sometimes', 'nullable', 'url'],
             'confidential' => 'sometimes|boolean',
         ]);
+
+        // Form dashboard hanya meminta base URL; callback ditambahkan otomatis.
+        // Field redirect lama tetap diterima bila dikirim langsung.
+        $redirectUri = $request->filled('redirect')
+            ? trim((string) $request->redirect)
+            : $this->redirectUriFromBaseUrl((string) $request->base_url);
 
         // createAuthorizationCodeGrantClient adalah public method di Passport 13
         $client = $this->clients->createAuthorizationCodeGrantClient(
             name: $request->name,
-            redirectUris: [$request->redirect],
+            redirectUris: [$redirectUri],
             confidential: $request->boolean('confidential', true),
         );
 
@@ -116,6 +123,21 @@ class SsoClientController extends Controller
 
         return redirect()->route('sso.clients.index')
             ->with('success', "Client \"{$client->name}\" berhasil dihapus.");
+    }
+
+    /**
+     * Bentuk redirect URI dari base URL aplikasi client:
+     * hanya scheme + host (+ port) yang dipakai, path callback ditambahkan otomatis.
+     */
+    protected function redirectUriFromBaseUrl(string $baseUrl): string
+    {
+        $parts = parse_url(trim($baseUrl));
+
+        $scheme = $parts['scheme'] ?? 'https';
+        $host = $parts['host'] ?? '';
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        return "{$scheme}://{$host}{$port}/auth/sso-callback";
     }
 
     protected function snapshot(Client $client): array

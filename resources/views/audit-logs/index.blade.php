@@ -6,7 +6,7 @@
 @php
     $categoryColors = [
         'auth' => 'bg-blue-100 text-blue-700',
-        'user' => 'bg-green-100 text-green-700',
+        'user' => 'bg-teal-100 text-teal-700',
         'access_control' => 'bg-purple-100 text-purple-700',
         'organization' => 'bg-indigo-100 text-indigo-700',
         'sso_client' => 'bg-teal-100 text-teal-700',
@@ -16,9 +16,9 @@
 @endphp
 <div class="max-w-7xl mx-auto space-y-4">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4">
+        <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4">
             <h1 class="text-xl font-bold text-white"><i class="fas fa-clipboard-list mr-2"></i>Audit Log</h1>
-            <p class="text-green-100 text-sm mt-1">Jejak seluruh aktivitas keamanan dan perubahan data sistem</p>
+            <p class="text-teal-100 text-sm mt-1">Jejak seluruh aktivitas keamanan dan perubahan data sistem</p>
         </div>
 
         {{-- Filter --}}
@@ -27,7 +27,7 @@
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Pencarian</label>
                     <input type="text" name="q" value="{{ request('q') }}" placeholder="Deskripsi, pelaku, subjek, event..."
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-green-500">
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-teal-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Kategori</label>
@@ -87,7 +87,7 @@
                 </div>
             </div>
             <div class="mt-3 flex items-center gap-2">
-                <button type="submit" class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+                <button type="submit" class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                     <i class="fas fa-filter mr-2"></i> Terapkan Filter
                 </button>
                 <a href="{{ route('audit-logs.index') }}" class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg">
@@ -147,7 +147,7 @@
                         </td>
                         <td class="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{{ $log->ip_address ?? '—' }}</td>
                         <td class="px-4 py-3 text-right">
-                            <a href="{{ route('audit-logs.show', $log) }}" class="text-green-700 hover:text-green-900 font-medium text-xs">
+                            <a href="{{ route('audit-logs.show', $log) }}" class="text-teal-700 hover:text-teal-900 font-medium text-xs">
                                 Detail
                             </a>
                         </td>

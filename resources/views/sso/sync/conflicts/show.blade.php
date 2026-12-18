@@ -14,7 +14,7 @@
     ];
     $statusLabels = [
         'open' => ['Terbuka', 'bg-red-100 text-red-700'],
-        'resolved_server' => ['Selesai — Data SSO', 'bg-green-100 text-green-700'],
+        'resolved_server' => ['Selesai — Data SSO', 'bg-teal-100 text-teal-700'],
         'resolved_client' => ['Selesai — Data Client', 'bg-blue-100 text-blue-700'],
         'ignored' => ['Diabaikan', 'bg-gray-200 text-gray-700'],
     ];
@@ -60,7 +60,7 @@
                         {{ $conflict->user->name }} (#{{ $conflict->user->id }})
                         <div class="text-xs text-gray-500">{{ $conflict->user->email }} · {{ $conflict->user->role?->name ?? 'tanpa role' }}</div>
                         @if(auth()->user()->hasPermission('view_user_history'))
-                            <a href="{{ route('users.history', $conflict->user_id) }}" class="text-xs text-green-700 hover:underline">Lihat riwayat user</a>
+                            <a href="{{ route('users.history', $conflict->user_id) }}" class="text-xs text-teal-700 hover:underline">Lihat riwayat user</a>
                         @endif
                         @if($conflict->user->trashed())
                             <span class="ml-1 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Terhapus</span>
@@ -117,7 +117,7 @@
                             @if($row['conflicting'])
                                 <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Bentrok</span>
                             @else
-                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Sama</span>
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">Sama</span>
                             @endif
                         </td>
                     </tr>
@@ -145,7 +145,7 @@
             <div class="flex flex-wrap gap-3">
                 <button type="submit" name="resolution" value="use_server"
                         onclick="return confirm('Gunakan Data SSO? Perubahan client pada field bentrok akan diabaikan.')"
-                        class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+                        class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                     <i class="fas fa-server mr-2"></i> Gunakan Data SSO
                 </button>
                 <button type="submit" name="resolution" value="use_client"
@@ -158,7 +158,7 @@
     </div>
     @else
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 text-sm">
-        <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-check-circle text-green-600 mr-2"></i>Resolusi</h2>
+        <h2 class="font-semibold text-gray-900 mb-3"><i class="fas fa-check-circle text-teal-600 mr-2"></i>Resolusi</h2>
         <dl class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
             <div>
                 <dt class="text-xs font-semibold uppercase text-gray-500">Status</dt>

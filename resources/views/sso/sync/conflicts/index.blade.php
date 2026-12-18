@@ -6,23 +6,23 @@
 @php
     $statusLabels = [
         'open' => ['Bentrok / Terbuka', 'bg-red-100 text-red-700'],
-        'resolved_server' => ['Selesai — Data SSO', 'bg-green-100 text-green-700'],
+        'resolved_server' => ['Selesai — Data SSO', 'bg-teal-100 text-teal-700'],
         'resolved_client' => ['Selesai — Data Client', 'bg-blue-100 text-blue-700'],
         'ignored' => ['Diabaikan', 'bg-gray-200 text-gray-700'],
     ];
 @endphp
 <div class="max-w-7xl mx-auto space-y-4">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
                 <h1 class="text-xl font-bold text-white"><i class="fas fa-triangle-exclamation mr-2"></i>Konflik Sinkronisasi</h1>
-                <p class="text-green-100 text-sm mt-1">{{ $openCount }} konflik terbuka menunggu penyelesaian admin</p>
+                <p class="text-teal-100 text-sm mt-1">{{ $openCount }} konflik terbuka menunggu penyelesaian admin</p>
             </div>
             <div class="flex gap-2">
-                <a href="{{ route('sso.sync.clients.index') }}" class="inline-flex items-center px-4 py-2 bg-white text-green-700 text-sm font-semibold rounded-lg hover:bg-green-50">
+                <a href="{{ route('sso.sync.clients.index') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 text-sm font-semibold rounded-lg hover:bg-teal-50">
                     <i class="fas fa-plug mr-2"></i> Klien Sinkronisasi
                 </a>
-                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-green-500/40 text-white text-sm font-semibold rounded-lg hover:bg-green-500/60 border border-green-400">
+                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
                     <i class="fas fa-list-check mr-2"></i> Operasi
                 </a>
             </div>
@@ -48,7 +48,7 @@
                     @endforeach
                 </select>
             </div>
-            <button type="submit" class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+            <button type="submit" class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                 <i class="fas fa-filter mr-2"></i> Filter
             </button>
             <a href="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg">Reset</a>
@@ -87,7 +87,7 @@
                                 <div class="text-gray-800">{{ $conflict->user->name }}</div>
                                 <div class="text-xs text-gray-500">#{{ $conflict->user_id }} · {{ $conflict->user->email }}</div>
                                 @if(auth()->user()->hasPermission('view_user_history'))
-                                    <a href="{{ route('users.history', $conflict->user_id) }}" class="text-xs text-green-700 hover:underline">Riwayat user</a>
+                                    <a href="{{ route('users.history', $conflict->user_id) }}" class="text-xs text-teal-700 hover:underline">Riwayat user</a>
                                 @endif
                             @else
                                 <span class="text-gray-400">User #{{ $conflict->user_id ?? '—' }}</span>
@@ -103,7 +103,7 @@
                             <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ $cls }}">{{ $label }}</span>
                         </td>
                         <td class="px-4 py-3 text-right">
-                            <a href="{{ route('sso.sync.conflicts.show', $conflict) }}" class="text-green-700 hover:text-green-900 font-semibold text-xs">
+                            <a href="{{ route('sso.sync.conflicts.show', $conflict) }}" class="text-teal-700 hover:text-teal-900 font-semibold text-xs">
                                 {{ $conflict->isOpen() ? 'Tinjau' : 'Lihat' }}
                             </a>
                         </td>

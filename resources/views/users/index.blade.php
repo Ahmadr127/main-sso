@@ -12,7 +12,7 @@
                     <a href="{{ route('users.import') }}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">
                         Import Excel
                     </a>
-                    <a href="{{ route('users.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                    <a href="{{ route('users.create') }}" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded">
                         Tambah User
                     </a>
                 </div>
@@ -82,9 +82,9 @@
                         <td class="px-6 py-4 whitespace-nowrap">
                             @if($user->organizationUnit)
                                 <div class="flex flex-col gap-1">
-                                    <div class="text-sm text-gray-900 border-l-2 border-green-500 pl-2">
+                                    <div class="text-sm text-gray-900 border-l-2 border-teal-500 pl-2">
                                         {{ $user->organizationUnit->name }}
-                                        <span class="text-xs text-green-600 font-medium ml-1">(Utama)</span>
+                                        <span class="text-xs text-teal-600 font-medium ml-1">(Utama)</span>
                                     </div>
                                 </div>
                             @else
@@ -96,7 +96,7 @@
                                 <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full 
                                     @if($user->role->name === 'admin') bg-red-100 text-red-800
                                     @elseif($user->role->name === 'librarian') bg-blue-100 text-blue-800
-                                    @else bg-green-100 text-green-800 @endif">
+                                    @else bg-teal-100 text-teal-800 @endif">
                                     {{ $user->role->display_name }}
                                 </span>
                             @else
@@ -109,7 +109,7 @@
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <a href="{{ route('users.edit', $user) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</a>
                             @if(auth()->user()->hasPermission('view_user_history'))
-                            <a href="{{ route('users.history', $user->id) }}" class="text-green-700 hover:text-green-900 mr-3">Riwayat</a>
+                            <a href="{{ route('users.history', $user->id) }}" class="text-teal-700 hover:text-teal-900 mr-3">Riwayat</a>
                             @endif
                             @if($user->id !== auth()->id())
                                 <form action="{{ route('users.destroy', $user) }}" method="POST" class="inline">

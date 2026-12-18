@@ -25,13 +25,13 @@
     <div x-data="sidebarComponent()" x-init="init()" class="h-full flex overflow-x-hidden">
         
         <!-- Sidebar: No x-cloak, use CSS to control visibility -->
-        <div class="sidebar fixed inset-y-0 left-0 z-50 bg-green-700 shadow-lg flex flex-col h-screen lg:static lg:inset-0"
+        <div class="sidebar fixed inset-y-0 left-0 z-50 bg-teal-700 shadow-lg flex flex-col h-screen lg:static lg:inset-0"
              :class="{ 'mobile-open': mobileOpen }">
             
             <!-- Logo/Brand -->
-            <div class="flex items-center justify-between h-20 px-4 border-b border-green-600 flex-shrink-0">
+            <div class="flex items-center justify-between h-20 px-4 border-b border-teal-600 flex-shrink-0">
                 <div class="flex items-center space-x-3 overflow-hidden">
-                    <div class="bg-white rounded-xl border border-green-200 shadow-sm p-2 flex-shrink-0">
+                    <div class="bg-white rounded-xl border border-teal-200 shadow-sm p-2 flex-shrink-0">
                         <img src="{{ asset('images/logo.png') }}" alt="Logo" class="h-8 w-auto object-contain">
                     </div>
                     {{-- Use CSS-driven visibility instead of x-show --}}
@@ -46,7 +46,7 @@
                 @if(auth()->user()->hasPermission('view_dashboard'))
                 <div class="mb-4">
                     <a href="{{ route('dashboard') }}" 
-                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors {{ request()->routeIs('dashboard') ? 'bg-green-800' : '' }}" 
+                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-teal-800 transition-colors {{ request()->routeIs('dashboard') ? 'bg-teal-800' : '' }}" 
                        title="Dashboard">
                         <i class="fas fa-tachometer-alt w-5 sidebar-icon mr-3"></i>
                         <span class="sidebar-text">Dashboard</span>
@@ -58,7 +58,7 @@
                 @if(auth()->user()->hasPermission('manage_users') || auth()->user()->hasPermission('manage_roles') || auth()->user()->hasPermission('manage_permissions'))
                 <div class="mb-4" x-data="{ open: {{ request()->routeIs('users.*') || request()->routeIs('roles.*') || request()->routeIs('permissions.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open" 
-                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors">
+                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-teal-800 transition-colors">
                     <div class="flex items-center">
                             <i class="fas fa-users-cog w-5 sidebar-icon mr-3"></i>
                             <span class="sidebar-text">Pengguna & Akses</span>
@@ -73,11 +73,11 @@
                          x-transition:leave="transition ease-in duration-150"
                          x-transition:leave-start="opacity-100 translate-y-0"
                          x-transition:leave-end="opacity-0 -translate-y-2"
-                         class="mt-1 ml-4 pl-4 border-l-2 border-green-600 space-y-1">
+                         class="mt-1 ml-4 pl-4 border-l-2 border-teal-600 space-y-1">
                         
                         @if(auth()->user()->hasPermission('manage_users'))
                         <a href="{{ route('users.index') }}" 
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('users.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('users.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Users">
                             <i class="fas fa-users w-4 mr-2"></i>
                             <span class="sidebar-text">Users</span>
@@ -86,7 +86,7 @@
                         
                         @if(auth()->user()->hasPermission('manage_roles'))
                         <a href="{{ route('roles.index') }}" 
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('roles.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('roles.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Roles">
                             <i class="fas fa-user-shield w-4 mr-2"></i>
                             <span class="sidebar-text">Roles</span>
@@ -95,7 +95,7 @@
                         
                         @if(auth()->user()->hasPermission('manage_permissions'))
                         <a href="{{ route('permissions.index') }}" 
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('permissions.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('permissions.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Permissions">
                             <i class="fas fa-key w-4 mr-2"></i>
                             <span class="sidebar-text">Permissions</span>
@@ -109,7 +109,7 @@
                 @if(auth()->user()->hasPermission('manage_organization_types') || auth()->user()->hasPermission('manage_organization_units'))
                 <div class="mb-4" x-data="{ open: {{ request()->routeIs('organization-types.*') || request()->routeIs('organization-units.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open" 
-                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors">
+                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-teal-800 transition-colors">
                     <div class="flex items-center">
                             <i class="fas fa-building w-5 sidebar-icon mr-3"></i>
                             <span class="sidebar-text">Organisasi</span>
@@ -124,11 +124,11 @@
                          x-transition:leave="transition ease-in duration-150"
                          x-transition:leave-start="opacity-100 translate-y-0"
                          x-transition:leave-end="opacity-0 -translate-y-2"
-                         class="mt-1 ml-4 pl-4 border-l-2 border-green-600 space-y-1">
+                         class="mt-1 ml-4 pl-4 border-l-2 border-teal-600 space-y-1">
                         
                         @if(auth()->user()->hasPermission('manage_organization_types'))
                         <a href="{{ route('organization-types.index') }}" 
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('organization-types.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('organization-types.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Tipe Organisasi">
                             <i class="fas fa-sitemap w-4 mr-2"></i>
                             <span class="sidebar-text">Tipe Organisasi</span>
@@ -137,7 +137,7 @@
                         
                         @if(auth()->user()->hasPermission('manage_organization_units'))
                         <a href="{{ route('organization-units.index') }}" 
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('organization-units.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('organization-units.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Unit Organisasi">
                             <i class="fas fa-diagram-project w-4 mr-2"></i>
                             <span class="sidebar-text">Unit Organisasi</span>
@@ -151,7 +151,7 @@
                 @if(auth()->user()->hasPermission('manage_sso_clients'))
                 <div class="mb-4">
                     <a href="{{ route('sso.clients.index') }}" 
-                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors {{ request()->routeIs('sso.clients.*') || request()->routeIs('sso.integration-guide') ? 'bg-green-800' : '' }}" 
+                       class="sidebar-link flex items-center px-4 py-3 text-white rounded-lg hover:bg-teal-800 transition-colors {{ request()->routeIs('sso.clients.*') || request()->routeIs('sso.integration-guide') ? 'bg-teal-800' : '' }}" 
                        title="SSO Clients">
                         <i class="fas fa-plug w-5 sidebar-icon mr-3"></i>
                         <span class="sidebar-text">SSO Clients</span>
@@ -168,7 +168,7 @@
                 @endphp
                 <div class="mb-4" x-data="{ open: {{ request()->routeIs('sso.keys.*') || request()->routeIs('audit-logs.*') || request()->routeIs('sso.sync.*') ? 'true' : 'false' }} }">
                 <button @click="open = !open"
-                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-green-800 transition-colors">
+                        class="w-full flex items-center justify-between px-4 py-3 text-white rounded-lg hover:bg-teal-800 transition-colors">
                     <div class="flex items-center">
                             <i class="fas fa-shield-alt w-5 sidebar-icon mr-3"></i>
                             <span class="sidebar-text">Keamanan &amp; Sinkronisasi</span>
@@ -183,11 +183,11 @@
                          x-transition:leave="transition ease-in duration-150"
                          x-transition:leave-start="opacity-100 translate-y-0"
                          x-transition:leave-end="opacity-0 -translate-y-2"
-                         class="mt-1 ml-4 pl-4 border-l-2 border-green-600 space-y-1">
+                         class="mt-1 ml-4 pl-4 border-l-2 border-teal-600 space-y-1">
 
                         @if(auth()->user()->hasPermission('manage_keys'))
                         <a href="{{ route('sso.keys.index') }}"
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.keys.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.keys.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Signing Keys">
                             <i class="fas fa-key w-4 mr-2"></i>
                             <span class="sidebar-text">Signing Keys</span>
@@ -196,7 +196,7 @@
 
                         @if(auth()->user()->hasPermission('view_audit_logs'))
                         <a href="{{ route('audit-logs.index') }}"
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('audit-logs.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('audit-logs.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Audit Log">
                             <i class="fas fa-clipboard-list w-4 mr-2"></i>
                             <span class="sidebar-text">Audit Log</span>
@@ -205,13 +205,13 @@
 
                         @if(auth()->user()->hasPermission('manage_sync'))
                         <a href="{{ route('sso.sync.clients.index') }}"
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.clients.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.clients.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Klien Sinkronisasi">
                             <i class="fas fa-arrows-rotate w-4 mr-2"></i>
                             <span class="sidebar-text">Sinkronisasi User</span>
                         </a>
                         <a href="{{ route('sso.sync.conflicts.index') }}"
-                           class="flex items-center justify-between px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.conflicts.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center justify-between px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.conflicts.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Konflik Sinkronisasi">
                             <span class="flex items-center">
                                 <i class="fas fa-triangle-exclamation w-4 mr-2"></i>
@@ -222,7 +222,7 @@
                             @endif
                         </a>
                         <a href="{{ route('sso.sync.operations.index') }}"
-                           class="flex items-center px-3 py-2 text-green-100 rounded-lg hover:bg-green-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.operations.*') ? 'bg-green-800 text-white' : '' }}"
+                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.operations.*') ? 'bg-teal-800 text-white' : '' }}"
                            title="Operasi Sinkronisasi">
                             <i class="fas fa-list-check w-4 mr-2"></i>
                             <span class="sidebar-text">Operasi</span>
@@ -243,7 +243,7 @@
                     <div class="flex items-center space-x-4">
                         <!-- Toggle Button with separated logic -->
                         <button @click="toggle()" 
-                                class="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-50" 
+                                class="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-opacity-50" 
                                 :title="getToggleTitle()">
                             <!-- Mobile icon -->
                             <i class="fas text-lg lg:hidden" :class="mobileOpen ? 'fa-xmark' : 'fa-bars'"></i>
@@ -265,8 +265,8 @@
                     <div class="flex items-center space-x-3">
                         <!-- User Dropdown -->
                         <div class="relative" x-data="{ open: false }" @click.away="open = false">
-                            <button @click="open = !open" class="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-50">
-                                <div class="w-8 h-8 bg-green-600 rounded-full flex items-center justify-center">
+                            <button @click="open = !open" class="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-opacity-50">
+                                <div class="w-8 h-8 bg-teal-600 rounded-full flex items-center justify-center">
                                     <i class="fas fa-user text-sm text-white"></i>
                                 </div>
                                 <div class="text-left hidden sm:block">

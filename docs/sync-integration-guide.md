@@ -247,7 +247,24 @@ Semua error Sync API berbentuk `{ "code": "...", "message": "...", ... }`:
 | 429 | `rate_limited` | Melewati batas request/menit (+`Retry-After`) | Backoff, retry key sama |
 | 503 | `signing_key_unavailable` | Signing key OAuth2 belum tersedia di SSO | Tunggu admin membuat key; retry dengan backoff |
 
-## 10. Urutan satu siklus sinkronisasi di client
+## 10. Integrasi di client
+
+Ada dua pilihan (detail + kode siap salin di [client-sync-kit/README.md](client-sync-kit/README.md)):
+
+### 10.1 Cara minimal — realtime (direkomendasikan)
+
+Satu trait `SyncsSsoUser` di model User client + kolom `sso_id`, `sso_sync_version`,
+`sso_synced_at` (+ soft delete). Setiap `created`/`updated`/`deleted` langsung mengirim
+push ke Sync API saat itu juga (token di-cache, `Idempotency-Key` per operasi,
+`connectTimeout 3s`/`timeout 10s`). Tanpa tabel outbox, tanpa command, tanpa scheduler.
+
+- Bila SSO tidak terjangkau atau menolak, perubahan tetap tersimpan lokal dan kegagalan
+  hanya dicatat di log client (tidak ada retry).
+- Perubahan dari SSO tidak otomatis masuk; user SSO dikenali saat login lewat callback
+  (`sso_id` → fallback `nik` → `email`).
+- Untuk integrasi banyak sistem, inilah pola yang disarankan: cukup salin 1 file trait.
+
+### 10.2 Cara lengkap — outbox + scheduler (opsional, tahan offline)
 
 1. Ambil/refresh token `client_credentials` (cache per `expires_in`).
 2. **Push** outbox lokal secara berurutan (satu operasi per `Idempotency-Key` persisten);
@@ -282,8 +299,9 @@ Implementasi referensi lengkap (Laravel): [client-sync-kit/README.md](client-syn
 Variabel `.env` di SSO (lihat `.env.example`): `SSO_KEY_PATH`, `SSO_KEY_BITS`,
 `SSO_IMPORT_PASSWORD`, `SSO_SYNC_CURSOR_OVERLAP`, `SSO_SYNC_RATE_LIMIT`.
 
-Di client, jadwalkan siklus sync secara berkala (mis. `sso:sync` via scheduler Laravel
-tiap 5–15 menit) **hanya bila diaktifkan** (`SSO_SYNC_ENABLED=true`; default mati).
+Di client: `SSO_SYNC_ENABLED=false` (default mati — tidak ada request HTTP bila mati),
+`SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`. Untuk cara §10.2, jadwalkan siklus
+sync berkala (mis. `sso:sync` via scheduler Laravel tiap 5–15 menit).
 Pantau di dashboard SSO: *Terakhir Terlihat* per client, daftar konflik terbuka, dan
 riwayat operasi. Matikan sync client untuk keadaan darurat dari halaman Klien
 Sinkronisasi — token client_credentials yang beredar langsung dicabut.

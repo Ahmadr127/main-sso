@@ -44,7 +44,7 @@
                             <span class="inline-flex px-3 py-1 text-sm font-semibold rounded-full 
                                 @if($user->role->name === 'admin') bg-red-100 text-red-800
                                 @elseif($user->role->name === 'librarian') bg-blue-100 text-blue-800
-                                @else bg-green-100 text-green-800 @endif">
+                                @else bg-teal-100 text-teal-800 @endif">
                                 {{ $user->role->display_name }}
                             </span>
                         @else

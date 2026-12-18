@@ -14,7 +14,7 @@
         <div class="p-6 bg-white border-b border-gray-200">
             <div class="flex justify-between items-center mb-6">
                 <h2 class="text-2xl font-bold text-gray-900">Kelola Unit Organisasi</h2>
-                <a href="{{ route('organization-units.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                <a href="{{ route('organization-units.create') }}" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded">
                     Tambah Unit
                 </a>
             </div>
@@ -27,11 +27,11 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1">Cari</label>
                     <input type="text" name="search" value="{{ request('search') }}" 
                            placeholder="Cari nama atau kode..."
-                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm">
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
                 </div>
                 <div class="w-48">
                     <label class="block text-sm font-medium text-gray-700 mb-1">Tipe</label>
-                    <select name="type_id" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm">
+                    <select name="type_id" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
                         <option value="">Semua Tipe</option>
                         @foreach($types as $type)
                             <option value="{{ $type->id }}" {{ request('type_id') == $type->id ? 'selected' : '' }}>
@@ -42,14 +42,14 @@
                 </div>
                 <div class="w-36">
                     <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                    <select name="is_active" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm">
+                    <select name="is_active" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
                         <option value="">Semua</option>
                         <option value="1" {{ request('is_active') === '1' ? 'selected' : '' }}>Aktif</option>
                         <option value="0" {{ request('is_active') === '0' ? 'selected' : '' }}>Non-Aktif</option>
                     </select>
                 </div>
                 <div class="flex gap-2">
-                    <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm">
+                    <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm">
                         Filter
                     </button>
                     <a href="{{ route('organization-units.index') }}" class="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-md text-sm">
@@ -101,7 +101,7 @@
                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded 
                                 @if($unit->type->level == 1) bg-purple-100 text-purple-800
                                 @elseif($unit->type->level == 2) bg-blue-100 text-blue-800
-                                @elseif($unit->type->level == 3) bg-green-100 text-green-800
+                                @elseif($unit->type->level == 3) bg-teal-100 text-teal-800
                                 @elseif($unit->type->level == 4) bg-yellow-100 text-yellow-800
                                 @else bg-gray-100 text-gray-800
                                 @endif">
@@ -116,7 +116,7 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             @if($unit->is_active)
-                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-teal-100 text-teal-800">
                                     Aktif
                                 </span>
                             @else
@@ -126,7 +126,7 @@
                             @endif
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <a href="{{ route('organization-units.show', $unit) }}" class="text-green-600 hover:text-green-900 mr-3">Detail</a>
+                            <a href="{{ route('organization-units.show', $unit) }}" class="text-teal-600 hover:text-teal-900 mr-3">Detail</a>
                             <a href="{{ route('organization-units.edit', $unit) }}" class="text-indigo-600 hover:text-indigo-900 mr-3">Edit</a>
                             <form action="{{ route('organization-units.destroy', $unit) }}" method="POST" class="inline">
                                 @csrf

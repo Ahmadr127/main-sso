@@ -14,7 +14,7 @@
         <div class="p-6 bg-white border-b border-gray-200">
             <div class="flex justify-between items-center mb-6">
                 <h2 class="text-2xl font-bold text-gray-900">Kelola Permissions</h2>
-                <a href="{{ route('permissions.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                <a href="{{ route('permissions.create') }}" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded">
                     Tambah Permission
                 </a>
             </div>
@@ -55,7 +55,7 @@
                         <td class="px-6 py-4">
                             <div class="flex flex-wrap gap-1">
                                 @foreach($permission->roles as $role)
-                                    <span class="inline-block bg-green-200 text-green-800 text-xs px-2 py-1 rounded">
+                                    <span class="inline-block bg-teal-200 text-teal-800 text-xs px-2 py-1 rounded">
                                         {{ $role->display_name }}
                                     </span>
                                 @endforeach

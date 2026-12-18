@@ -5,7 +5,7 @@
     // Palet warna bergantian untuk card tiap client
     $palettes = [
         ['bg' => 'bg-indigo-50', 'hover' => 'hover:bg-indigo-100', 'icon_bg' => 'bg-indigo-600', 'hover_icon' => 'group-hover:bg-indigo-700', 'text' => 'text-indigo-900', 'sub' => 'text-indigo-600'],
-        ['bg' => 'bg-emerald-50', 'hover' => 'hover:bg-emerald-100', 'icon_bg' => 'bg-emerald-600', 'hover_icon' => 'group-hover:bg-emerald-700', 'text' => 'text-emerald-900', 'sub' => 'text-emerald-600'],
+        ['bg' => 'bg-teal-50', 'hover' => 'hover:bg-teal-100', 'icon_bg' => 'bg-teal-600', 'hover_icon' => 'group-hover:bg-teal-700', 'text' => 'text-teal-900', 'sub' => 'text-teal-600'],
         ['bg' => 'bg-sky-50', 'hover' => 'hover:bg-sky-100', 'icon_bg' => 'bg-sky-600', 'hover_icon' => 'group-hover:bg-sky-700', 'text' => 'text-sky-900', 'sub' => 'text-sky-600'],
         ['bg' => 'bg-violet-50', 'hover' => 'hover:bg-violet-100', 'icon_bg' => 'bg-violet-600', 'hover_icon' => 'group-hover:bg-violet-700', 'text' => 'text-violet-900', 'sub' => 'text-violet-600'],
         ['bg' => 'bg-amber-50', 'hover' => 'hover:bg-amber-100', 'icon_bg' => 'bg-amber-600', 'hover_icon' => 'group-hover:bg-amber-700', 'text' => 'text-amber-900', 'sub' => 'text-amber-600'],
@@ -20,14 +20,14 @@
         <div class="flex items-center justify-between mb-4">
             <div>
                 <h3 class="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                    <span class="w-7 h-7 bg-green-600 rounded-lg flex items-center justify-center">
+                    <span class="w-7 h-7 bg-teal-600 rounded-lg flex items-center justify-center">
                         <i class="fas fa-th-large text-white text-xs"></i>
                     </span>
                     Aplikasi Terintegrasi
                 </h3>
                 <p class="text-sm text-gray-500 mt-0.5">Klik untuk masuk langsung — tanpa login ulang</p>
             </div>
-            <span class="text-xs bg-green-100 text-green-700 px-2.5 py-1 rounded-full font-medium">
+            <span class="text-xs bg-teal-100 text-teal-700 px-2.5 py-1 rounded-full font-medium">
                 {{ $clients->count() }} Sistem
             </span>
         </div>

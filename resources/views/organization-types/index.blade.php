@@ -12,7 +12,7 @@
         <div class="p-6 bg-white border-b border-gray-200">
             <div class="flex justify-between items-center mb-6">
                 <h2 class="text-2xl font-bold text-gray-900">Kelola Tipe Organisasi</h2>
-                <a href="{{ route('organization-types.create') }}" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+                <a href="{{ route('organization-types.create') }}" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded">
                     Tambah Tipe
                 </a>
             </div>
@@ -48,7 +48,7 @@
                     @forelse($types as $type)
                     <tr>
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-800 font-semibold text-sm">
+                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-teal-100 text-teal-800 font-semibold text-sm">
                                 {{ $type->level }}
                             </span>
                         </td>

@@ -10,12 +10,12 @@
 
     {{-- Header --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4 flex items-center justify-between">
+        <div class="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4 flex items-center justify-between">
             <div>
                 <h1 class="text-xl font-bold text-white"><i class="fas fa-key mr-2"></i>OAuth2 Signing Keys</h1>
-                <p class="text-green-100 text-sm mt-1">Kelola pasangan RSA key untuk menandatangani token OAuth2 (Passport)</p>
+                <p class="text-teal-100 text-sm mt-1">Kelola pasangan RSA key untuk menandatangani token OAuth2 (Passport)</p>
             </div>
-            <a href="{{ route('dashboard') }}" class="inline-flex items-center px-4 py-2 bg-white text-green-700 font-semibold rounded-lg hover:bg-green-50 text-sm">
+            <a href="{{ route('dashboard') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 font-semibold rounded-lg hover:bg-teal-50 text-sm">
                 <i class="fas fa-arrow-left mr-2"></i> Dashboard
             </a>
         </div>
@@ -52,7 +52,7 @@
                     <form action="{{ route('sso.keys.generate') }}" method="POST" class="mt-4 flex flex-col sm:flex-row gap-3 sm:items-end">
                         @csrf
                         <button type="submit"
-                                class="inline-flex items-center px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg text-sm"
+                                class="inline-flex items-center px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-lg text-sm"
                                 onclick="return confirm('Generate signing key baru sekarang?')">
                             <i class="fas fa-plus-circle mr-2"></i> Generate Key
                         </button>
@@ -63,13 +63,13 @@
         @else
             {{-- Kondisi B: key aktif --}}
             <div class="flex flex-col lg:flex-row lg:items-start gap-6">
-                <div class="w-16 h-16 rounded-2xl bg-green-100 flex items-center justify-center flex-shrink-0">
-                    <i class="fas fa-shield-alt text-green-600 text-2xl"></i>
+                <div class="w-16 h-16 rounded-2xl bg-teal-100 flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-shield-alt text-teal-600 text-2xl"></i>
                 </div>
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h2 class="text-lg font-bold text-gray-900">Signing Key Aktif</h2>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">
                             <i class="fas fa-check-circle mr-1"></i> Aktif
                         </span>
                         @if(! $available)
@@ -188,13 +188,13 @@
         <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-gray-50">
             <div>
-                <h3 class="font-semibold text-gray-900"><i class="fas fa-file-code text-green-600 mr-2"></i>Public Key</h3>
+                <h3 class="font-semibold text-gray-900"><i class="fas fa-file-code text-teal-600 mr-2"></i>Public Key</h3>
                 <p class="text-xs text-gray-500 mt-0.5">Public key aman dibagikan untuk verifikasi token (kid {{ $publicModel->kid }})</p>
             </div>
             <i class="fas fa-chevron-down text-gray-400 transition-transform" :class="{ 'rotate-180': open }"></i>
         </button>
         <div x-show="open" x-cloak class="px-6 pb-6 space-y-3">
-            <pre class="bg-gray-900 text-green-200 text-xs rounded-lg p-4 overflow-x-auto select-all">{{ $publicModel->public_key }}</pre>
+            <pre class="bg-gray-900 text-teal-200 text-xs rounded-lg p-4 overflow-x-auto select-all">{{ $publicModel->public_key }}</pre>
             <div class="flex flex-wrap gap-2">
                 <button type="button"
                         onclick="navigator.clipboard.writeText(@js($publicModel->public_key)).then(() => { this.innerHTML = '<i class=\'fas fa-check mr-1\'></i> Tersalin'; })"
@@ -202,7 +202,7 @@
                     <i class="fas fa-copy mr-1"></i> Salin Public Key
                 </button>
                 <a href="{{ route('sso.keys.public', ['signingKey' => $publicModel, 'download' => 1]) }}"
-                   class="inline-flex items-center px-3 py-1.5 text-xs font-semibold bg-green-50 hover:bg-green-100 text-green-700 rounded-lg">
+                   class="inline-flex items-center px-3 py-1.5 text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-700 rounded-lg">
                     <i class="fas fa-download mr-1"></i> Unduh .pem
                 </a>
             </div>
@@ -239,7 +239,7 @@
                         <td class="px-4 py-3 font-mono text-xs text-gray-600" title="{{ $key->public_key_fingerprint }}">{{ $key->shortFingerprint() }}…</td>
                         <td class="px-4 py-3">
                             @if($key->isActive())
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Aktif</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-700">Aktif</span>
                             @elseif($key->isRetired())
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">Retired</span>
                             @else
@@ -266,7 +266,7 @@
                         </td>
                         <td class="px-4 py-3">
                             <div class="flex flex-col gap-2 items-start">
-                                <a href="{{ route('sso.keys.public', $key) }}" target="_blank" class="text-xs text-green-700 hover:underline">
+                                <a href="{{ route('sso.keys.public', $key) }}" target="_blank" class="text-xs text-teal-700 hover:underline">
                                     <i class="fas fa-external-link-alt mr-1"></i>Public key
                                 </a>
                                 @if($key->isRetired())
