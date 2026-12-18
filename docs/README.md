@@ -1,7 +1,7 @@
 # Dokumentasi Pengembangan SSO
 
 Dokumen pada folder ini berisi hasil **analisis dan perencanaan** pengembangan proyek `main-sso`.
-Implementasi berjalan sejak 18 Desember 2026: P0, Audit/Riwayat, Signing Key, dan Sync API selesai & teruji (38 test lulus); kit client sudah diterapkan di PUM dengan pola minimal realtime. Lihat progres di [task-pengembangan-sso.md](task-pengembangan-sso.md).
+Implementasi berjalan sejak 18 Desember 2026: P0, Audit/Riwayat, Signing Key, dan Sync API selesai & teruji (38 test lulus); kit client sudah diterapkan di PUM dengan pola **Transactional Outbox** (`sso_sync_outbox` + Artisan Command `sso:sync`). Lihat progres di [task-pengembangan-sso.md](task-pengembangan-sso.md).
 
 - Basis analisis: branch `refactor-sso`, commit `eafda3b`
 - Tanggal: 18 Desember 2026

@@ -473,6 +473,15 @@ Kedua resolusi selalu menaikkan `sync_version` sehingga client tahu konflik sele
 6. Login callback SSO memakai lookup `sso_id` → fallback NIK, lalu menerapkan data via applier yang sama (bukan `updateOrCreate` buta).
 7. Panduan lengkap beserta template kode akan ditulis pada task `SYNC-01`/`SYNC-08`.
 
+> **Catatan implementasi (18 Desember 2026):** rancangan di atas adalah target jangka
+> panjang (push + pull dua arah). Implementasi yang dipakai saat ini di kit client
+> (`docs/client-sync-kit/`) dan di PUM sengaja dibuat lebih sederhana: **Transactional
+> Outbox satu arah (push saja)** dengan tabel bernama `sso_sync_outbox` (bukan
+> `user_sync_outbox`), trait `App\Traits\SyncsSsoUser`, `App\Services\SsoSyncService`,
+> dan Artisan Command `sso:sync` (`--limit`, `--status`). Tidak ada pull otomatis dan
+> tidak ada tabel cursor. Kontrak Sync API di server SSO (termasuk `GET /api/sync/users`)
+> tetap tersedia penuh bila nanti pull dibutuhkan.
+
 ---
 
 ## 5. Rancangan Database

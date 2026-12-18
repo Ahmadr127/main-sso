@@ -43,7 +43,7 @@ Rancangan teknis lengkap ada di [analisis-dan-rancangan-sso.md](analisis-dan-ran
 | `SYNC-01` | ✅ Selesai (review pemilik client belum) | `docs/sync-integration-guide.md` |
 | `SYNC-02`…`SYNC-06` | ✅ Selesai & teruji | `SyncApiTest` (9 test, 329 assertions) lulus; migration PostgreSQL & uji konkurensi bersamaan belum |
 | `SYNC-07` | ✅ Selesai & teruji | Field aditif `/api/user`; test kontrak `/api/login` + `/api/user` di `SyncApiTest` |
-| `SYNC-08` | 🔶 Diterapkan di PUM (pola minimal realtime) | `docs/client-sync-kit/` (README + trait `SyncsSsoUser` + skeleton `SsoSyncClient`); PUM memakai trait realtime — create/update/delete terbukti terkirim ke SSO |
+| `SYNC-08` | 🔶 Diterapkan di PUM (Transactional Outbox) | `docs/client-sync-kit/` (README + trait `SyncsSsoUser` + `SsoSyncOutbox` + `SsoSyncService` + `SsoSyncCommand` + migration outbox + skeleton `SsoSyncClient`); PUM memakai outbox + `sso:sync` — create/update/delete terbukti terkirim ke SSO, retry saat SSO mati terbukti |
 | `SYNC-09` | 🔶 Sebagian | Skenario inti teruji di `SyncApiTest`; failure injection penuh (timeout-ber-commit, 5xx berulang, konkurensi) belum |
 | `SYNC-10`, `KEY-05`, `SEC-02`, `DOC-01`, `ROLL-01` | ⏳ Pending | Pilot satu client & runbook, hardening, rollout bertahap |
 
@@ -344,20 +344,24 @@ Rancangan teknis lengkap ada di [analisis-dan-rancangan-sso.md](analisis-dan-ran
 
 ### `SYNC-08` — Referensi Kit Sinkronisasi untuk Aplikasi Client
 - **Prioritas:** P1 · **Fase:** 3 · **Estimasi:** 5 hari · **Dependensi:** `SYNC-01`, `SYNC-05`
-- **Keputusan desain (revisi):** mengikuti masukan pemilik client, integrasi client dibuat
-  **minimal** agar mudah diadopsi banyak sistem. Pola utama: **satu trait realtime**
-  `App\Traits\SyncsSsoUser` (push langsung saat create/update/delete, tanpa tabel outbox,
-  command, maupun scheduler). Pola outbox + `sso:sync` tetap didokumentasikan sebagai opsi
-  tahan-offline bagi client yang membutuhkannya.
+- **Keputusan desain (revisi 2):** sinkronisasi client memakai **Transactional Outbox**
+  agar perubahan lokal tidak hilang saat SSO tidak tersedia, tanpa mengubah alur CRUD
+  yang sudah ada. Trait `App\Traits\SyncsSsoUser` hanya menulis baris ke tabel
+  `sso_sync_outbox` di transaksi database yang sama (tanpa HTTP); pengiriman dilakukan
+  Artisan Command `sso:sync` yang dijadwalkan tiap menit. Sinkronisasi **satu arah
+  (push)** — perubahan dari SSO tidak ditarik otomatis.
 - **Ruang lingkup:** Buat template referensi (dokumen + kode siap salin di `docs/client-sync-kit/`) dan terapkan pada satu client percobaan (PUM):
-  - Minimal: migration aditif kolom `sso_id`, `sso_sync_version`, `sso_synced_at`, `deleted_at` (soft delete) + trait `SyncsSsoUser` pada model User (`created`/`updated`/`deleted` → push realtime; token `client_credentials` di-cache; `Idempotency-Key` per operasi; `base_version`/`base`/`changes` untuk three-way merge; timeout pendek 3s/10s; kegagalan dicatat di log).
-  - Opsional (tahan offline): tabel `user_sync_outbox`, `user_sync_cursors`, `SyncContext`, `UserSyncObserver`, `SsoSyncClient` (`pull` + `push`), `UserSyncApplier` (match `sso_id` → NIK → email, idempotent per `sso_sync_version`, tombstone → soft delete), command `sso:sync` + scheduler.
-  - Integrasi callback login SSO client: lookup `sso_id` → NIK → email, simpan `sso_id` tanpa memicu push balik (`saveQuietly`).
+  - Migration aditif kolom `sso_id`, `sso_sync_version`, `sso_synced_at`, `deleted_at` (soft delete) + tabel `sso_sync_outbox` (`user_id`, `operation`, `sso_id`, `payload`, `base_version`, `idempotency_key` unique, `status`, `attempts`, `last_error`, `last_response`, `available_at`, `processed_at`).
+  - Trait `SyncsSsoUser` pada model User: `created`/`updated`/`deleted` → tulis/koalesce 1 baris outbox dalam transaksi yang sama (create+update → segarkan snapshot; update+update → gabung `changes`; update+delete → jadi delete; create+delete → batal); `User::withoutSsoSync()` untuk menekan outbox saat data berasal dari SSO; field `base_version`/`base`/`changes` untuk three-way merge.
+  - `App\Services\SsoSyncService`: cache token `client_credentials` (`sso_user_sync_token`, 55 menit), kirim per baris dengan `Idempotency-Key` persisten, klaim atomik `pending` → `processing` (`attempts+1`, visibility timeout 5 menit), urutan per user, retry ber-backoff untuk `0/401/403/408/425/429/5xx` (maks 30 menit atau `Retry-After`), semua `409` → `conflict` dengan detail tersimpan, 4xx lain → `failed`; logging tiap hasil.
+  - `App\Console\Commands\SsoSyncCommand`: `sso:sync {--limit=50} {--status}`, dijadwalkan tiap menit (`withoutOverlapping()->runInBackground()`), no-op bila `SSO_SYNC_ENABLED=false`.
+  - Integrasi callback/login SSO client: lookup `sso_id` → fallback NIK → fallback email, penulisan dibungkus `User::withoutSsoSync()`.
 - **Kriteria selesai:**
-  - [x] Perubahan lokal di client percobaan (PUM) terkirim realtime ke SSO: create/update/delete terbukti (user uji muncul, versi naik, tombstone di SSO).
-  - [x] Tidak ada echo loop saat user hasil SSO disimpan lokal (`saveQuietly`) dan user lokal murni tidak tersentuh.
-  - [x] Panduan integrasi client memuat langkah instalasi minimal, konfigurasi `.env`, konsekuensi fire-and-forget, dan cara membaca kegagalan/konflik.
-  - [ ] Retry 5xx/timeout memakai key idempotency yang sama; 409 menandai konflik dan selesai otomatis setelah resolusi di SSO + pull berikutnya (khusus pola outbox).
+  - [x] Perubahan lokal di client percobaan (PUM) masuk outbox dalam transaksi yang sama dan terkirim ke SSO lewat `sso:sync`: create/update/delete terbukti (user uji muncul, versi naik, tombstone di SSO).
+  - [x] Tidak ada HTTP di request pengguna dan tidak ada echo loop saat user hasil SSO disimpan lokal (`withoutSsoSync`).
+  - [x] Panduan integrasi client memuat langkah instalasi, konfigurasi `.env`, alur outbox + `sso:sync`, konsekuensi eventual consistency, dan cara membaca kegagalan/konflik.
+  - [x] Retry 5xx/timeout memakai key idempotency yang sama; 409 menandai `conflict` dengan detail tersimpan untuk diselesaikan di dashboard SSO (tidak di-retry otomatis).
+  - [x] Kegagalan worker tidak menghilangkan event (baris `processing` macet dikembalikan ke `pending`); perubahan saat SSO mati terbukti terkirim ulang setelah SSO kembali (uji end-to-end PUM: attempts 1 → 2, `sso_id` tersimpan).
   - [ ] Perubahan pada repo client dilakukan di branch terpisah dan tidak mengubah client lain yang belum siap.
 
 ### `SYNC-09` — Test End-to-End & Failure Injection

@@ -21,7 +21,11 @@ class IntegrationGuideTest extends TestCase
             ->assertSee('SyncsSsoUser')
             ->assertSee('SSO_SYNC_ENABLED')
             ->assertSee('/api/sync/users')
-            ->assertSee('Klien Sinkronisasi');
+            ->assertSee('Klien Sinkronisasi')
+            ->assertSee('Transactional Outbox')
+            ->assertSee('sso_sync_outbox')
+            ->assertSee('sso:sync')
+            ->assertSee('withoutSsoSync');
     }
 
     public function test_integration_guide_requires_manage_sso_clients_permission(): void

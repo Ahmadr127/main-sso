@@ -257,18 +257,19 @@ Route::get('/auth/sso/callback', function (Request $request) {
         <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
             <h2 class="font-bold text-gray-800 text-lg flex items-center">
                 <span class="w-7 h-7 bg-teal-600 text-white rounded-lg flex items-center justify-center text-sm font-bold mr-3">5</span>
-                Sinkronisasi User ke SSO (Opsional, Realtime)
+                Sinkronisasi User ke SSO (Opsional, Transactional Outbox)
             </h2>
-            <span class="text-xs bg-teal-100 text-teal-700 px-2 py-1 rounded-full font-medium">1 trait + 1 migration</span>
+            <span class="text-xs bg-teal-100 text-teal-700 px-2 py-1 rounded-full font-medium">trait + outbox + sso:sync</span>
         </div>
         <div class="p-6 space-y-5">
 
             <p class="text-sm text-gray-600">
                 Selain login Authorization Code, SSO menyediakan <strong>Sync API</strong> agar data user di sistem klien
-                tersimpan ke SSO (dan bisa ditarik kembali). Untuk integrasi banyak sistem, gunakan
-                <strong>pola minimal</strong>: satu trait <code class="bg-gray-100 px-1 rounded">SyncsSsoUser</code>,
-                tanpa tabel outbox, tanpa command, tanpa scheduler. Perubahan user di klien langsung dikirim ke SSO
-                saat dibuat/diubah/dihapus.
+                tersimpan ke SSO. Pola yang direkomendasikan adalah <strong>Transactional Outbox</strong>:
+                setiap perubahan user di klien hanya menulis satu baris ke tabel
+                <code class="bg-gray-100 px-1 rounded">sso_sync_outbox</code> dalam transaksi database yang sama,
+                lalu dikirim ke SSO oleh Artisan Command <code class="bg-gray-100 px-1 rounded">sso:sync</code>
+                yang dijadwalkan tiap menit. Tidak ada request HTTP di request pengguna.
             </p>
 
             {{-- Prasyarat sync --}}
@@ -287,9 +288,12 @@ Route::get('/auth/sso/callback', function (Request $request) {
                 <pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>SSO_SYNC_ENABLED=true
 SSO_BASE_URL="{{ config('app.url') }}"
 SSO_CLIENT_ID=&lt;client_id&gt;
-SSO_CLIENT_SECRET=&lt;client_secret&gt;</code></pre>
+SSO_CLIENT_SECRET=&lt;client_secret&gt;
+SSO_SYNC_CONNECT_TIMEOUT=3
+SSO_SYNC_TIMEOUT=10</code></pre>
                 <p class="text-xs text-gray-500 mt-2">
-                    <code>SSO_SYNC_ENABLED</code> default <code>false</code> — bila mati, tidak ada request HTTP sama sekali.
+                    <code>SSO_SYNC_ENABLED</code> default <code>false</code> — bila mati, tidak ada baris outbox yang ditulis
+                    dan command <code>sso:sync</code> menjadi no-op (tidak ada request HTTP sama sekali).
                     Tambahkan juga blok <code>sso_sync</code> di <code>config/services.php</code> (lihat kit referensi).
                 </p>
             </div>
@@ -303,7 +307,13 @@ SSO_CLIENT_SECRET=&lt;client_secret&gt;</code></pre>
     $table-&gt;timestamp('sso_synced_at')-&gt;nullable()-&gt;after('sso_sync_version');
     // deleted_at (soft delete) bila tabel users belum memakainya
 });</code></pre>
-                <p class="text-xs text-gray-500 mt-2">Tidak ada tabel tambahan (tanpa outbox/cursor) pada pola minimal.</p>
+                <p class="text-xs text-gray-500 mt-2">
+                    Ditambah tabel antrean <code>sso_sync_outbox</code> (<code>user_id</code>, <code>operation</code>,
+                    <code>sso_id</code>, <code>payload</code>, <code>base_version</code>,
+                    <code>idempotency_key</code> unique, <code>status</code>, <code>attempts</code>,
+                    <code>last_error</code>, <code>last_response</code>, <code>available_at</code>,
+                    <code>processed_at</code>) — file migration tersedia di kit referensi.
+                </p>
             </div>
 
             {{-- Model --}}
@@ -327,95 +337,155 @@ class User extends Authenticatable
     ];
 }</code></pre>
                 <p class="text-xs text-gray-500 mt-2">
-                    Salin trait dari kit referensi: <code>docs/client-sync-kit/SyncsSsoUser.php</code> ke
-                    <code>app/Traits/SyncsSsoUser.php</code> di repo klien.
+                    Salin komponen kit dari <code>docs/client-sync-kit/</code> ke repo klien:
+                    <code>SyncsSsoUser.php</code> (trait), <code>SsoSyncOutbox.php</code> (model),
+                    <code>SsoSyncService.php</code>, <code>SsoSyncCommand.php</code>, dan migration
+                    <code>create_sso_sync_outbox_table.php</code>.
                 </p>
             </div>
 
             {{-- Perilaku --}}
             <div class="overflow-x-auto">
-                <h3 class="text-sm font-semibold text-gray-700 mb-2">4) Perilaku otomatis trait:</h3>
+                <h3 class="text-sm font-semibold text-gray-700 mb-2">4) Perilaku otomatis trait (menulis outbox, tanpa HTTP):</h3>
                 <table class="min-w-full text-xs">
                     <thead>
                         <tr class="bg-gray-50">
                             <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Kejadian di klien</th>
-                            <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Request ke SSO</th>
-                            <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Efek</th>
+                            <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Baris outbox</th>
+                            <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Dikirim oleh <code>sso:sync</code></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         <tr>
                             <td class="px-3 py-2 border font-mono">created</td>
-                            <td class="px-3 py-2 border font-mono text-teal-700">POST /api/sync/users</td>
-                            <td class="px-3 py-2 border text-gray-600">Simpan <code>sso_id</code> + <code>sso_sync_version</code> di lokal</td>
+                            <td class="px-3 py-2 border font-mono">create</td>
+                            <td class="px-3 py-2 border font-mono text-teal-700">POST /api/sync/users → simpan <code>sso_id</code> + <code>sso_sync_version</code></td>
                         </tr>
                         <tr>
                             <td class="px-3 py-2 border font-mono">updated</td>
-                            <td class="px-3 py-2 border font-mono text-teal-700">PATCH /api/sync/users/{sso_id}</td>
-                            <td class="px-3 py-2 border text-gray-600">Kirim <code>base_version</code> + <code>base</code> + <code>changes</code> (three-way merge); versi naik</td>
+                            <td class="px-3 py-2 border font-mono">update</td>
+                            <td class="px-3 py-2 border font-mono text-teal-700">PATCH /api/sync/users/{sso_id} (<code>base_version</code> + <code>base</code> + <code>changes</code>)</td>
                         </tr>
                         <tr>
                             <td class="px-3 py-2 border font-mono">deleted (soft delete)</td>
-                            <td class="px-3 py-2 border font-mono text-teal-700">DELETE /api/sync/users/{sso_id}</td>
-                            <td class="px-3 py-2 border text-gray-600">Tombstone di SSO (soft delete + cabut token user)</td>
+                            <td class="px-3 py-2 border font-mono">delete</td>
+                            <td class="px-3 py-2 border font-mono text-teal-700">DELETE /api/sync/users/{sso_id} (tombstone)</td>
                         </tr>
                     </tbody>
                 </table>
                 <p class="text-xs text-gray-500 mt-2">
                     Field tersinkron: <code>name</code>, <code>nik</code>, <code>username</code>, <code>email</code>,
                     <code>role</code> (nama role), <code>organization_unit</code> (kode unit). <strong>Password tidak pernah dikirim.</strong>
-                    Bila user lokal belum punya <code>sso_id</code> lalu diubah, trait otomatis melakukan <em>create</em> (enroll) lebih dulu.
+                    Bila user lokal belum punya <code>sso_id</code> lalu diubah, trait mengantrekan <em>create</em> (enroll).
+                    Baris outbox ditulis dalam transaksi database yang sama dengan perubahan user — bila transaksi
+                    di-rollback, outbox ikut batal.
                 </p>
+            </div>
+
+            {{-- Command & scheduler --}}
+            <div>
+                <h3 class="text-sm font-semibold text-gray-700 mb-2">5) Pengiriman lewat Artisan Command <code>sso:sync</code>:</h3>
+                <pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>php artisan sso:sync              # proses antrean bertahap (default 50 baris)
+php artisan sso:sync --limit=200  # ubah batas per eksekusi
+php artisan sso:sync --status     # ringkasan antrean + item conflict/failed terbaru
+
+# routes/console.php (Laravel 11/12)
+Schedule::command('sso:sync')
+    -&gt;everyMinute()
+    -&gt;withoutOverlapping()
+    -&gt;runInBackground();</code></pre>
+                <div class="overflow-x-auto mt-3">
+                    <table class="min-w-full text-xs">
+                        <thead>
+                            <tr class="bg-gray-50">
+                                <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Hasil SSO</th>
+                                <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Status baris</th>
+                                <th class="text-left px-3 py-2 border font-semibold text-gray-500 uppercase">Tindakan berikutnya</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr>
+                                <td class="px-3 py-2 border font-mono">2xx</td>
+                                <td class="px-3 py-2 border font-mono text-teal-700">done</td>
+                                <td class="px-3 py-2 border text-gray-600">Simpan <code>sso_id</code>/<code>sso_sync_version</code> ke user lokal</td>
+                            </tr>
+                            <tr>
+                                <td class="px-3 py-2 border font-mono">409</td>
+                                <td class="px-3 py-2 border font-mono text-yellow-700">conflict</td>
+                                <td class="px-3 py-2 border text-gray-600">Detail respons disimpan di <code>last_response</code>; selesaikan di dashboard SSO / rapikan data lokal; tidak di-retry otomatis</td>
+                            </tr>
+                            <tr>
+                                <td class="px-3 py-2 border font-mono">0, 401, 403, 408, 425, 429, 5xx</td>
+                                <td class="px-3 py-2 border font-mono text-blue-700">pending (retry)</td>
+                                <td class="px-3 py-2 border text-gray-600"><code>attempts+1</code> + backoff (30s·2^(n-1), maks 30 menit, atau <code>Retry-After</code>) dengan <strong>Idempotency-Key sama</strong>; berlanjut sampai SSO kembali</td>
+                            </tr>
+                            <tr>
+                                <td class="px-3 py-2 border font-mono">404, 422, lainnya</td>
+                                <td class="px-3 py-2 border font-mono text-red-700">failed</td>
+                                <td class="px-3 py-2 border text-gray-600">Tidak di-retry; perbaiki data lokal lalu buat perubahan baru</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             {{-- Konsekuensi --}}
             <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800 space-y-1">
-                <div><i class="fas fa-exclamation-triangle mr-1"></i><strong>Konsekuensi yang perlu disepakati:</strong></div>
+                <div><i class="fas fa-exclamation-triangle mr-1"></i><strong>Yang perlu disepakati:</strong></div>
                 <ul class="list-disc pl-5 space-y-1 text-xs">
-                    <li><strong>Fire-and-forget:</strong> bila SSO tidak terjangkau/menolak, perubahan tetap tersimpan lokal dan kegagalan hanya dicatat di log klien (tidak ada retry).</li>
-                    <li>Perubahan yang dibuat di SSO tidak otomatis masuk ke klien pada pola ini; user SSO dikenali saat login lewat callback (<code>sso_id</code> → fallback <code>nik</code> → <code>email</code>).</li>
-                    <li>Pengiriman berjalan di request user dengan timeout pendek (connect 3 detik, total 10 detik) dan token di-cache 55 menit.</li>
-                    <li>Konflik (<code>409 conflict</code>) tidak diselesaikan klien: selesaikan di <a href="{{ route('sso.sync.conflicts.index') }}" class="underline font-medium">SSO → Sinkronisasi → Konflik</a>.</li>
-                    <li>Butuh tahan-offline (antre perubahan saat SSO mati + pull dua arah)? Gunakan pola outbox + <code>sso:sync</code> yang juga ada di kit referensi.</li>
+                    <li><strong>Tidak ada HTTP di request pengguna:</strong> CRUD user hanya menulis baris outbox; pengiriman dilakukan command terjadwal (eventual consistency, paling lambat satu siklus scheduler).</li>
+                    <li><strong>Tahan gangguan:</strong> bila SSO mati, event tetap tersimpan dan dicoba ulang otomatis sampai SSO kembali; <code>Idempotency-Key</code> persisten per baris mencegah pengiriman ganda.</li>
+                    <li><strong>Kegagalan worker tidak menghilangkan event:</strong> baris yang macet di <code>processing</code> dikembalikan ke <code>pending</code> setelah visibility timeout 5 menit; urutan per user dijaga.</li>
+                    <li><strong>Tidak ada pull dua arah:</strong> perubahan dari SSO tidak ditarik otomatis; user SSO dikenali saat login lewat callback (<code>sso_id</code> → fallback <code>nik</code> → <code>email</code>).</li>
+                    <li><strong>Anti-duplikasi:</strong> beberapa perubahan beruntun sebelum terkirim digabung (create+update → segarkan snapshot create; update+update → gabung <code>changes</code>; update+delete → jadi delete; create+delete → batal).</li>
+                    <li><strong>Konflik (<code>409</code>)</strong> tidak diselesaikan klien: selesaikan di <a href="{{ route('sso.sync.conflicts.index') }}" class="underline font-medium">SSO → Sinkronisasi → Konflik</a>, lalu jalankan <code>sso:sync</code> lagi.</li>
                 </ul>
             </div>
 
             {{-- Callback --}}
             <div>
-                <h3 class="text-sm font-semibold text-gray-700 mb-2">5) Callback login SSO di klien (pencocokan user):</h3>
-                <pre class="bg-gray-900 text-gray-100 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>// Saat callback OAuth: cari user lokal berurutan
-$localUser = User::where('sso_id', $ssoUser['id'])-&gt;first()
-    ?? User::where('nik', $ssoUser['nik'] ?? null)-&gt;first()
-    ?? User::where('email', $ssoUser['email'] ?? null)-&gt;first();
+                <h3 class="text-sm font-semibold text-gray-700 mb-2">6) Callback login SSO di klien (pencocokan user):</h3>
+                <pre class="bg-gray-900 text-gray-100 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>// Saat callback OAuth / login token: cari user lokal berurutan
+// Data berasal dari SSO → tulis tanpa memicu outbox (tidak memantul balik).
+$localUser = User::withoutSsoSync(function () use ($ssoUser) {
+    $user = ! empty($ssoUser['id'])
+        ? User::where('sso_id', $ssoUser['id'])-&gt;first()
+        : null;
+    $user ??= User::where('nik', $ssoUser['nik'] ?? null)-&gt;first();
+    $user ??= ! empty($ssoUser['email'])
+        ? User::where('email', $ssoUser['email'])-&gt;first()
+        : null;
 
-if ($localUser) {
-    // Simpan sso_id TANPA memicu push balik ke SSO
-    $localUser-&gt;forceFill([
-        'sso_id' =&gt; $ssoUser['id'],
-        'sso_sync_version' =&gt; $ssoUser['sync_version'] ?? $localUser-&gt;sso_sync_version,
-        'sso_synced_at' =&gt; now(),
-    ])-&gt;saveQuietly();
-} else {
+    if ($user) {
+        $user-&gt;update([
+            'sso_id' =&gt; $ssoUser['id'] ?? $user-&gt;sso_id,
+            'sso_sync_version' =&gt; $ssoUser['sync_version'] ?? $user-&gt;sso_sync_version,
+            'sso_synced_at' =&gt; now(),
+            'name' =&gt; $ssoUser['name'],
+            'email' =&gt; $ssoUser['email'] ?? $user-&gt;email,
+            'username' =&gt; $ssoUser['username'] ?? $user-&gt;username,
+        ]);
+
+        return $user;
+    }
+
     // Buat user lokal dari snapshot SSO (password acak)
-    $localUser = User::create([
-        'name' =&gt; $ssoUser['name'],
-        'nik' =&gt; $ssoUser['nik'] ?? null,
-        'username' =&gt; $ssoUser['username'] ?? null,
-        'email' =&gt; $ssoUser['email'] ?? null,
-        'password' =&gt; bcrypt(Str::random(32)),
-    ]);
-
-    $localUser-&gt;forceFill([
-        'sso_id' =&gt; $ssoUser['id'],
+    return User::create([
+        'sso_id' =&gt; $ssoUser['id'] ?? null,
         'sso_sync_version' =&gt; $ssoUser['sync_version'] ?? null,
         'sso_synced_at' =&gt; now(),
-    ])-&gt;saveQuietly();
-}</code></pre>
+        'nik' =&gt; $ssoUser['nik'] ?? null,
+        'name' =&gt; $ssoUser['name'],
+        'email' =&gt; $ssoUser['email'] ?? null,
+        'username' =&gt; $ssoUser['username'] ?? null,
+        'password' =&gt; bcrypt(Str::random(32)),
+    ]);
+});</code></pre>
             </div>
 
             <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-600">
                 <i class="fas fa-book mr-1"></i>
-                Kontrak lengkap Sync API (pull bercursor, konflik, idempotency, kode error, pola outbox) dan kode kit siap salin:
+                Kontrak lengkap Sync API (konflik, idempotency, kode error, pola outbox) dan kode kit siap salin:
                 <code>docs/sync-integration-guide.md</code> &amp; <code>docs/client-sync-kit/</code>.
             </div>
         </div>
@@ -445,7 +515,7 @@ if ($localUser) {
                         ['POST', '/oauth/token', 'Tukar auth code dengan access token / ambil token client_credentials', 'Client credentials (basic / form)'],
                         ['POST', '/oauth/token/refresh', 'Refresh access token', 'Client credentials + refresh token'],
                         ['GET', '/api/user', 'Ambil data user terautentikasi', 'Bearer access token'],
-                        ['GET', '/api/sync/users', 'Pull perubahan user (inkremental, cursor, termasuk tombstone)', 'Bearer token client_credentials'],
+                        ['GET', '/api/sync/users', 'Pull perubahan user (opsional - tidak dipakai pada pola outbox default)', 'Bearer token client_credentials'],
                         ['POST', '/api/sync/users', 'Push create user ke SSO (wajib Idempotency-Key)', 'Bearer token client_credentials'],
                         ['PATCH', '/api/sync/users/{sso_id}', 'Push update user (three-way merge + optimistic locking)', 'Bearer token client_credentials'],
                         ['DELETE', '/api/sync/users/{sso_id}', 'Push delete user (tombstone)', 'Bearer token client_credentials'],
@@ -502,11 +572,15 @@ if ($localUser) {
                 ],
                 [
                     'q' => 'User baru di sistem klien tidak muncul di SSO (sinkronisasi)?',
-                    'a' => 'Periksa berurutan: (1) SSO_SYNC_ENABLED=true dan SSO_BASE_URL/SSO_CLIENT_ID/SSO_CLIENT_SECRET terisi di .env klien; (2) trait SyncsSsoUser sudah dipakai di model User; (3) admin SSO sudah mengaktifkan sinkronisasi + flag can_create_users untuk client tersebut di SSO → Sinkronisasi → Klien Sinkronisasi; (4) lihat storage/logs/laravel.log untuk pesan "SSO sync create ditolak (HTTP ...)" — 401 berarti kredensial salah, 403 sync_forbidden berarti flag belum aktif, 409 identity_exists berarti NIK/username/email sudah dipakai user lain di SSO.',
+                    'a' => 'Periksa berurutan: (1) SSO_SYNC_ENABLED=true dan SSO_BASE_URL/SSO_CLIENT_ID/SSO_CLIENT_SECRET terisi di .env klien; (2) trait SyncsSsoUser sudah dipakai di model User dan migration sso_sync_outbox sudah dijalankan; (3) ada baris di tabel sso_sync_outbox — bila kosong, trait tidak menulis (SSO_SYNC_ENABLED false saat user dibuat, atau penulisan dibungkus withoutSsoSync); (4) scheduler menjalankan php artisan sso:sync tiap menit, atau jalankan manual: php artisan sso:sync; (5) periksa php artisan sso:sync --status dan storage/logs/laravel.log — baris pending dengan attempts naik berarti SSO tidak tersedia/kredensial salah; 403 sync_forbidden berarti flag belum aktif; 409 identity_exists berarti NIK/username/email sudah dipakai user lain di SSO.',
                 ],
                 [
                     'q' => 'Sinkronisasi menolak dengan 401 / 403 / 409 — apa artinya?',
-                    'a' => '401 unauthenticated: token tidak valid atau secret salah (pastikan grant client_credentials dan secret tanpa spasi). 403 sync_disabled: sinkronisasi client belum/tidak aktif di SSO. 403 sync_forbidden: flag operasi (can_create_users/can_update_users/can_delete_users) belum dicentang. 409 identity_exists: NIK/username/email bentrok dengan user lain di SSO — rapikan data lokal lalu edit ulang user. 409 conflict: field yang sama diubah di SSO dan klien — selesaikan di SSO → Sinkronisasi → Konflik.',
+                    'a' => '401 unauthenticated: token tidak valid atau secret salah (pastikan grant client_credentials dan secret tanpa spasi) — baris outbox otomatis dijadwalkan ulang. 403 sync_disabled: sinkronisasi client belum/tidak aktif di SSO. 403 sync_forbidden: flag operasi (can_create_users/can_update_users/can_delete_users) belum dicentang. 409 identity_exists: NIK/username/email bentrok dengan user lain di SSO — rapikan data lokal lalu edit ulang user. 409 conflict: field yang sama diubah di SSO dan klien — detail konflik tersimpan di baris outbox (last_response) dan tidak di-retry otomatis; selesaikan di SSO → Sinkronisasi → Konflik lalu jalankan php artisan sso:sync lagi.',
+                ],
+                [
+                    'q' => 'SSO sedang mati saat user diubah — apakah perubahan hilang?',
+                    'a' => 'Tidak. Perubahan user ditulis ke tabel sso_sync_outbox dalam transaksi database yang sama dengan perubahan user, lalu dikirim oleh php artisan sso:sync. Bila SSO tidak tersedia, baris tetap pending, attempts bertambah, dan dicoba ulang otomatis dengan backoff (30 detik, 1 menit, 2 menit, ... maksimum 30 menit) memakai Idempotency-Key yang sama sampai SSO kembali aktif. Kegagalan worker di tengah pengiriman juga tidak menghilangkan event: baris yang macet di status processing dikembalikan ke pending setelah 5 menit.',
                 ],
                 [
                     'q' => 'Apakah password ikut disinkronkan?',

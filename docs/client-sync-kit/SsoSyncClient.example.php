@@ -1,8 +1,13 @@
 <?php
 
 /**
- * REFERENCE SKELETON — salin ke app/Sync/SsoSyncClient.php di repo client.
+ * REFERENCE SKELETON (opsional) — salin ke app/Sync/SsoSyncClient.php di repo client.
  * Bukan kode yang dijalankan main-sso. Kontrak: docs/sync-integration-guide.md
+ *
+ * Catatan: untuk pola utama (Transactional Outbox, lihat SyncsSsoUser.php +
+ * SsoSyncService.php + SsoSyncCommand.php di kit ini) file ini TIDAK diperlukan —
+ * push sudah ditangani SsoSyncService. Skeleton ini hanya referensi bila client
+ * memang butuh pull berkala dari SSO (tidak dipakai secara default).
  */
 
 namespace App\Sync;

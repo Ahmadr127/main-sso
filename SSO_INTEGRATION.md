@@ -262,14 +262,19 @@ Kontrak lengkap (contoh request/response, kode error, retry, resolusi konflik):
 [docs/sync-integration-guide.md](docs/sync-integration-guide.md) ·
 kit referensi client: [docs/client-sync-kit/](docs/client-sync-kit/README.md).
 
-**Integrasi di aplikasi client (pola minimal, direkomendasikan):** cukup salin satu trait
-`docs/client-sync-kit/SyncsSsoUser.php` ke `app/Traits/`, pakai di model `User`, tambahkan
-kolom `sso_id`/`sso_sync_version`/`sso_synced_at` (+ soft delete), dan set `.env`:
+**Integrasi di aplikasi client (Transactional Outbox, direkomendasikan):** salin kit dari
+`docs/client-sync-kit/` (`SyncsSsoUser` trait, model `SsoSyncOutbox`, `SsoSyncService`,
+command `SsoSyncCommand`, migration `sso_sync_outbox`), pakai trait di model `User`,
+tambahkan kolom `sso_id`/`sso_sync_version`/`sso_synced_at` (+ soft delete), dan set `.env`:
 `SSO_SYNC_ENABLED=true`, `SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`. Setiap
-create/update/delete user di client langsung dikirim ke SSO (realtime, tanpa tabel
-outbox/command/scheduler). Konsekuensi: bila SSO tidak terjangkau, kegagalan hanya
-dicatat di log client (tidak ada retry); untuk kebutuhan tahan-offline, pakai pola
-outbox + `sso:sync` yang juga didokumentasikan di kit.
+create/update/delete user di client hanya menulis satu baris ke tabel `sso_sync_outbox`
+dalam transaksi database yang sama — tidak ada request HTTP di request pengguna.
+Pengiriman ke SSO dilakukan Artisan Command `php artisan sso:sync` yang dijadwalkan tiap
+menit (`routes/console.php`), dengan klaim atomik, retry otomatis ber-backoff saat SSO
+tidak tersedia (Idempotency-Key sama), penanganan `409` sebagai konflik yang detailnya
+disimpan untuk diselesaikan di dashboard SSO, dan `php artisan sso:sync --status` untuk
+memantau antrean. Sinkronisasi bersifat satu arah (push): perubahan dari SSO tidak ditarik
+otomatis, dan user SSO tetap dikenali saat login lewat callback (`sso_id` → `nik` → `email`).
 
 ---
 

@@ -249,37 +249,57 @@ Semua error Sync API berbentuk `{ "code": "...", "message": "...", ... }`:
 
 ## 10. Integrasi di client
 
-Ada dua pilihan (detail + kode siap salin di [client-sync-kit/README.md](client-sync-kit/README.md)):
+Detail + kode siap salin di [client-sync-kit/README.md](client-sync-kit/README.md).
 
-### 10.1 Cara minimal — realtime (direkomendasikan)
+### 10.1 Pola utama — Transactional Outbox (direkomendasikan)
 
-Satu trait `SyncsSsoUser` di model User client + kolom `sso_id`, `sso_sync_version`,
-`sso_synced_at` (+ soft delete). Setiap `created`/`updated`/`deleted` langsung mengirim
-push ke Sync API saat itu juga (token di-cache, `Idempotency-Key` per operasi,
-`connectTimeout 3s`/`timeout 10s`). Tanpa tabel outbox, tanpa command, tanpa scheduler.
+Perubahan user di client ditulis ke tabel `sso_sync_outbox` **di transaksi database yang
+sama** dengan perubahan user, lalu dikirim ke SSO oleh Artisan Command `sso:sync` yang
+dijadwalkan (default tiap menit). Tidak ada request HTTP di request pengguna.
 
-- Bila SSO tidak terjangkau atau menolak, perubahan tetap tersimpan lokal dan kegagalan
-  hanya dicatat di log client (tidak ada retry).
-- Perubahan dari SSO tidak otomatis masuk; user SSO dikenali saat login lewat callback
-  (`sso_id` → fallback `nik` → `email`).
-- Untuk integrasi banyak sistem, inilah pola yang disarankan: cukup salin 1 file trait.
+Komponen (semua tersedia siap salin di kit):
 
-### 10.2 Cara lengkap — outbox + scheduler (opsional, tahan offline)
+| File | Peran |
+|---|---|
+| `app/Traits/SyncsSsoUser.php` | Menulis 1 baris outbox pada `created`/`updated`/`deleted` (tanpa HTTP); koalesensi anti-duplikasi; `User::withoutSsoSync()` untuk menekan outbox |
+| `app/Models/SsoSyncOutbox.php` | Model + konstanta status (`pending`, `processing`, `conflict`, `failed`, `done`) |
+| `app/Services/SsoSyncService.php` | Cache token `client_credentials`, kirim per baris dengan `Idempotency-Key` persisten, klaim atomik + visibility timeout, retry/backoff, konflik |
+| `app/Console/Commands/SsoSyncCommand.php` | `sso:sync {--limit=50} {--status}` |
 
-1. Ambil/refresh token `client_credentials` (cache per `expires_in`).
-2. **Push** outbox lokal secara berurutan (satu operasi per `Idempotency-Key` persisten);
-   tandai sukses/`conflict`/`failed` per hasil. Pull tidak boleh membuat outbox baru
-   (cegah echo loop: perubahan hasil pull tidak memicu push balik).
-3. **Pull** dari cursor terakhir sampai `has_more=false`; terapkan idempotent; simpan cursor.
-4. Catat ringkasan (jumlah push sukses/konflik/gagal, jumlah pull diterapkan).
+Alur per baris: `pending` → klaim atomik `processing` (`attempts+1`, visibility timeout
+5 menit) → kirim ke Sync API → `done` (simpan `sso_id`/`sso_sync_version` ke user lokal) /
+`pending` lagi dengan backoff (`0`, `401`, `403`, `408`, `425`, `429`, `5xx`) / `conflict`
+(semua `409`, detail di `last_response`) / `failed` (4xx lain).
+
+Yang perlu disepakati:
+
+- **Tidak ada pull dua arah**: perubahan dari SSO tidak ditarik otomatis. User dari SSO
+  dikenali saat login lewat callback (`sso_id` → fallback `nik` → `email`), dan penulisan
+  di callback dibungkus `User::withoutSsoSync()` agar tidak memantul ke outbox.
+- **Tahan gangguan**: bila SSO mati, event tetap tersimpan dan dicoba ulang otomatis
+  sampai SSO kembali — retry berlanjut tanpa batas (backoff maksimum 30 menit) dengan
+  `Idempotency-Key` yang sama sehingga tidak ada pengiriman ganda.
+- **Kegagalan worker tidak menghilangkan event**: baris yang macet di `processing`
+  dikembalikan ke `pending` setelah visibility timeout.
+- **Urutan per user** dijaga: baris lebih baru menunggu baris lebih lama selesai.
+- `php artisan sso:sync --status` menampilkan ringkasan antrean dan item
+  `conflict`/`failed` terbaru.
+
+### 10.2 Opsional — pull berkala
+
+Hanya bila client memang perlu menarik perubahan dari SSO. Kontrak
+`GET /api/sync/users?cursor=...` tetap tersedia (lihat §5). Aturan: semua penulisan hasil
+pull wajib dibungkus `User::withoutSsoSync(...)` / `saveQuietly()` agar tidak memicu
+outbox, pencocokan user `sso_id` → `nik` → `email`, dan jangan menimpa field lokal yang
+outbox-nya masih `pending` (biarkan server menjawab `409 conflict`).
 
 Contoh mini (PHP/Laravel, bentuk form untuk token):
 
 ```php
 $token = Http::asForm()->post("$ssoUrl/oauth/token", [
     'grant_type' => 'client_credentials',
-    'client_id' => config('services.sso.client_id'),
-    'client_secret' => config('services.sso.client_secret'),
+    'client_id' => config('services.sso_sync.client_id'),
+    'client_secret' => config('services.sso_sync.client_secret'),
     'scope' => '',
 ])->json('access_token');
 
@@ -299,9 +319,11 @@ Implementasi referensi lengkap (Laravel): [client-sync-kit/README.md](client-syn
 Variabel `.env` di SSO (lihat `.env.example`): `SSO_KEY_PATH`, `SSO_KEY_BITS`,
 `SSO_IMPORT_PASSWORD`, `SSO_SYNC_CURSOR_OVERLAP`, `SSO_SYNC_RATE_LIMIT`.
 
-Di client: `SSO_SYNC_ENABLED=false` (default mati — tidak ada request HTTP bila mati),
-`SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`. Untuk cara §10.2, jadwalkan siklus
-sync berkala (mis. `sso:sync` via scheduler Laravel tiap 5–15 menit).
+Di client: `SSO_SYNC_ENABLED=false` (default mati — tidak ada outbox yang ditulis dan
+tidak ada request HTTP bila mati), `SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`,
+`SSO_SYNC_CONNECT_TIMEOUT` (default 3), `SSO_SYNC_TIMEOUT` (default 10).
+Jadwalkan `php artisan sso:sync` lewat scheduler Laravel (default tiap menit,
+`withoutOverlapping()`), atau jalankan manual saat dibutuhkan.
 Pantau di dashboard SSO: *Terakhir Terlihat* per client, daftar konflik terbuka, dan
 riwayat operasi. Matikan sync client untuk keadaan darurat dari halaman Klien
 Sinkronisasi — token client_credentials yang beredar langsung dicabut.
