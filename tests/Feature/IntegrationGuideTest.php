@@ -9,7 +9,7 @@ class IntegrationGuideTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_integration_guide_page_renders_sync_section(): void
+    public function test_integration_guide_page_renders_reconcile_sync_section(): void
     {
         $admin = $this->adminWithAllPermissions();
 
@@ -17,18 +17,18 @@ class IntegrationGuideTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Panduan Integrasi SSO')
-            ->assertSee('Sinkronisasi User ke SSO')
-            ->assertSee('SyncsSsoUser')
-            ->assertSee('SSO_SYNC_ENABLED')
-            ->assertSee('/api/sync/users')
-            ->assertSee('Klien Sinkronisasi')
-            ->assertSee('Transactional Outbox')
-            ->assertSee('sso_sync_outbox')
+            ->assertSee('Sinkronisasi User Dua Arah')
+            ->assertSee('/api/sync/reconcile')
+            ->assertSee('POST /api/sync/reconcile')
             ->assertSee('sso:sync')
-            ->assertSee('withoutSsoSync')
-            ->assertSee('schedule:work')
             ->assertSee('schedule:run')
-            ->assertSee('queue worker');
+            ->assertSee('SSO_SYNC_ENABLED')
+            ->assertSee('Klien Sinkronisasi')
+            ->assertDontSee('SyncsSsoUser')
+            ->assertDontSee('withoutSsoSync')
+            ->assertDontSee('sso_sync_outbox')
+            ->assertDontSee('Idempotency-Key')
+            ->assertDontSee('/api/sync/users/{sso_id}');
     }
 
     public function test_integration_guide_requires_manage_sso_clients_permission(): void

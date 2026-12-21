@@ -4,15 +4,13 @@ namespace App\Services\Sync;
 
 use App\Models\OrganizationUnit;
 use App\Models\Role;
+use App\Models\SsoClientSetting;
 use App\Models\SyncConflict;
-use App\Models\SyncOperation;
 use App\Models\User;
 use App\Services\Audit\AuditContext;
 use App\Services\Audit\AuditLogger;
 use App\Services\Auth\TokenRevoker;
 use Carbon\Carbon;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -21,7 +19,7 @@ use Laravel\Passport\Client;
 
 class UserSyncService
 {
-    public const SYNC_FIELDS = ['name', 'nik', 'username', 'email', 'role', 'organization_unit'];
+    public const SYNC_FIELDS = ['name', 'nik', 'username', 'email', 'password', 'role', 'organization_unit'];
 
     public const HISTORY_EVENTS = [
         'user.created',
@@ -53,6 +51,7 @@ class UserSyncService
             'nik' => $user->nik,
             'username' => $user->username,
             'email' => $user->email,
+            'password' => $user->password,
             'role' => $user->role ? [
                 'name' => $user->role->name,
                 'display_name' => $user->role->display_name,
@@ -81,6 +80,7 @@ class UserSyncService
             'nik' => $user->nik,
             'username' => $user->username,
             'email' => $user->email,
+            'password' => $user->password,
             'role' => $user->role?->name,
             'organization_unit' => $user->organizationUnit?->code,
         ];
@@ -115,6 +115,15 @@ class UserSyncService
             return $value === '' ? null : strtoupper($value);
         }
 
+        if ($field === 'password') {
+            if ($value === null) {
+                return null;
+            }
+            $value = (string) $value;
+
+            return $value === '' ? null : $value;
+        }
+
         return $value === null ? null : trim((string) $value);
     }
 
@@ -131,9 +140,9 @@ class UserSyncService
     // Pull
     // ---------------------------------------------------------------------
 
-    public function pull(Request $request): array
+    public function pull(?string $cursor = null, ?int $limit = null): array
     {
-        $limit = (int) $request->query('limit', config('sso.sync.pull_default_limit', 200));
+        $limit = (int) ($limit ?? config('sso.sync.pull_default_limit', 200));
         $max = (int) config('sso.sync.pull_max_limit', 500);
 
         if ($limit < 1) {
@@ -142,7 +151,7 @@ class UserSyncService
 
         $limit = min($limit, $max);
 
-        $decoded = $this->decodeCursor($request->query('cursor'));
+        $decoded = $this->decodeCursor($cursor);
         $overlap = (int) config('sso.sync.cursor_overlap_seconds', 60);
 
         $query = User::withTrashed()->with(['role', 'organizationUnit.type']);
@@ -179,7 +188,7 @@ class UserSyncService
             $last = $rows->last();
             $nextCursor = $this->encodeCursor(Carbon::parse($last->updated_at), (int) $last->id, $hasMore);
         } elseif ($decoded !== null) {
-            $nextCursor = $request->query('cursor');
+            $nextCursor = $cursor;
         } else {
             $nextCursor = $this->encodeCursor($serverTime->copy(), 0, false);
         }
@@ -238,116 +247,149 @@ class UserSyncService
     }
 
     // ---------------------------------------------------------------------
-    // Push: create / update / delete (dengan idempotency)
+    // Reconcile: push perubahan client + pull perubahan SSO dalam satu panggilan
     // ---------------------------------------------------------------------
 
-    public function create(Client $client, array $payload, ?string $key): JsonResponse
+    public function reconcile(Client $client, SsoClientSetting $settings, array $payload): array
     {
-        return $this->withIdempotency($client, $key, 'create', null, $payload, fn () => $this->handleCreate($client, $payload, $key));
-    }
-
-    public function update(Client $client, int $ssoId, array $payload, ?string $key): JsonResponse
-    {
-        return $this->withIdempotency($client, $key, 'update', $ssoId, $payload, fn () => $this->handleUpdate($client, $ssoId, $payload, $key));
-    }
-
-    public function delete(Client $client, int $ssoId, array $payload, ?string $key): JsonResponse
-    {
-        return $this->withIdempotency($client, $key, 'delete', $ssoId, $payload, fn () => $this->handleDelete($client, $ssoId, $payload, $key));
-    }
-
-    protected function withIdempotency(Client $client, ?string $key, string $operation, ?int $userId, array $payload, \Closure $handler): JsonResponse
-    {
-        $key = $key !== null ? trim($key) : null;
-
-        if ($key === null || $key === '') {
-            throw new SyncException('validation_failed', 'Header Idempotency-Key wajib diisi.', 422, [
-                'errors' => ['idempotency_key' => ['Header Idempotency-Key wajib diisi.']],
-            ]);
-        }
-
-        if (strlen($key) > 64) {
-            throw new SyncException('validation_failed', 'Idempotency-Key maksimal 64 karakter.', 422, [
-                'errors' => ['idempotency_key' => ['Idempotency-Key maksimal 64 karakter.']],
-            ]);
-        }
-
-        $hash = hash('sha256', json_encode([
-            'operation' => $operation,
-            'user_id' => $userId,
-            'payload' => $this->canonicalize($payload),
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-
-        $existing = SyncOperation::where('client_id', $client->id)
-            ->where('idempotency_key', $key)
-            ->first();
-
-        if ($existing) {
-            return $this->replayOperation($existing, $hash);
-        }
-
-        return DB::transaction(function () use ($client, $key, $operation, $userId, $hash, $handler) {
-            $existing = SyncOperation::where('client_id', $client->id)
-                ->where('idempotency_key', $key)
-                ->lockForUpdate()
-                ->first();
-
-            if ($existing) {
-                return $this->replayOperation($existing, $hash);
-            }
-
-            $result = $this->context->run(AuditLogger::actorFromClient($client), fn () => $handler());
-
-            SyncOperation::create([
-                'client_id' => $client->id,
-                'idempotency_key' => $key,
-                'operation' => $operation,
-                'user_id' => $result['user_id'] ?? $userId,
-                'request_hash' => $hash,
-                'status' => $result['status'],
-                'http_status' => $result['http'],
-                'response_body' => $result['body'],
-                'created_at' => now(),
-            ]);
-
-            return response()->json($result['body'], $result['http']);
-        });
-    }
-
-    protected function replayOperation(SyncOperation $operation, string $hash): JsonResponse
-    {
-        if (! hash_equals($operation->request_hash, $hash)) {
-            throw new SyncException('idempotency_key_reused', 'Idempotency-Key sudah digunakan untuk payload yang berbeda.', 422);
-        }
-
-        return response()->json($operation->response_body, $operation->http_status)
-            ->header('X-Idempotent-Replay', 'true');
-    }
-
-    protected function handleCreate(Client $client, array $payload, ?string $key): array
-    {
-        $this->assertAllowedKeys($payload, self::SYNC_FIELDS, 'payload');
-        $this->rejectPassword($payload);
-
         $validator = Validator::make($payload, [
-            'name' => ['required', 'string', 'max:255'],
-            'nik' => ['nullable', 'string', 'max:50'],
-            'username' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255'],
-            'role' => ['nullable', 'string', 'max:255'],
-            'organization_unit' => ['nullable', 'string', 'max:255'],
+            'cursor' => ['nullable', 'string'],
+            'limit' => ['nullable', 'integer', 'min:1'],
+            'push' => ['sometimes', 'array', 'max:200'],
         ]);
 
         if ($validator->fails()) {
             $this->throwValidation($validator->errors()->toArray());
         }
 
-        $name = trim((string) $payload['name']);
-        $nik = $this->canonicalClientValue('nik', $payload['nik'] ?? null);
-        $username = trim((string) $payload['username']);
-        $email = trim((string) $payload['email']);
+        $operations = $payload['push'] ?? [];
 
-        foreach ([['nik', $nik], ['username', $username], ['email', $email]] as [$field, $value]) {
+        $results = $this->context->run(AuditLogger::actorFromClient($client), function () use ($client, $settings, $operations) {
+            $results = [];
+
+            foreach (array_values($operations) as $index => $operation) {
+                $results[] = $this->applyReconcileOperation($client, $settings, $operation, $index);
+            }
+
+            return $results;
+        });
+
+        $page = $this->pull(
+            isset($payload['cursor']) && $payload['cursor'] !== '' ? (string) $payload['cursor'] : null,
+            isset($payload['limit']) ? (int) $payload['limit'] : null,
+        );
+
+        return [
+            'data' => $page['data'],
+            'meta' => $page['meta'],
+            'results' => $results,
+        ];
+    }
+
+    protected function applyReconcileOperation(Client $client, SsoClientSetting $settings, mixed $operation, int $index): array
+    {
+        if (! is_array($operation)) {
+            return $this->reconcileResult($index, 'unknown', 'failed', [
+                'code' => 'validation_failed',
+                'message' => 'Operasi sinkronisasi tidak valid.',
+            ]);
+        }
+
+        try {
+            $validator = Validator::make($operation, [
+                'sso_id' => ['nullable', 'integer', 'min:1'],
+                'base_version' => ['nullable', 'integer', 'min:1'],
+                'deleted' => ['sometimes', 'boolean'],
+                'data' => ['present', 'array'],
+            ]);
+
+            if ($validator->fails()) {
+                $this->throwValidation($validator->errors()->toArray());
+            }
+
+            $data = $operation['data'] ?? [];
+            $this->assertAllowedKeys($data, self::SYNC_FIELDS, 'data');
+
+            $deleted = (bool) ($operation['deleted'] ?? false);
+
+            if (! $deleted) {
+                $dataValidator = Validator::make($data, [
+                    'name' => ['required', 'string', 'max:255'],
+                    'nik' => ['nullable', 'string', 'max:50'],
+                    'username' => ['required', 'string', 'max:255'],
+                    'email' => ['required', 'email', 'max:255'],
+                    'password' => ['nullable', 'string'],
+                    'role' => ['nullable', 'string', 'max:255'],
+                    'organization_unit' => ['nullable', 'string', 'max:255'],
+                ]);
+
+                if ($dataValidator->fails()) {
+                    $this->throwValidation($dataValidator->errors()->toArray());
+                }
+            }
+
+            return DB::transaction(function () use ($client, $settings, $operation, $data, $deleted, $index) {
+                $user = $this->resolveReconcileUser($operation, $data);
+
+                if ($deleted) {
+                    return $this->reconcileDelete($client, $settings, $user, $operation, $index);
+                }
+
+                if (! $user) {
+                    return $this->reconcileCreate($settings, $data, $index);
+                }
+
+                return $this->reconcileUpdate($client, $settings, $user, $operation, $data, $index);
+            });
+        } catch (SyncException $e) {
+            return $this->reconcileResult($index, ($deleted ?? false) ? 'delete' : 'update', 'failed', $e->toArray());
+        }
+    }
+
+    /**
+     * Petakan operasi ke user SSO: sso_id → nik → username → email.
+     * Pencocokan identitas di server membuat client tidak perlu mengelola idempotency.
+     */
+    protected function resolveReconcileUser(array $operation, array $data): ?User
+    {
+        $user = null;
+
+        if (! empty($operation['sso_id'])) {
+            $user = User::withTrashed()->lockForUpdate()->find((int) $operation['sso_id']);
+        }
+
+        if ($user) {
+            return $user;
+        }
+
+        // Fallback identitas: memungkinkan client mengirim tanpa sso_id (upsert/link).
+        foreach (['nik', 'username', 'email'] as $field) {
+            $value = $this->canonicalClientValue($field, $data[$field] ?? null);
+
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $user = User::withTrashed()->where($field, $value)->lockForUpdate()->first();
+
+            if ($user) {
+                return $user;
+            }
+        }
+
+        return null;
+    }
+
+    protected function reconcileCreate(SsoClientSetting $settings, array $data, int $index): array
+    {
+        if (! $settings->can_create_users) {
+            return $this->reconcileForbidden($index, 'create');
+        }
+
+        // Bentrok identitas: kembalikan info agar client bisa me-link sso_id, bukan 500.
+        foreach ([['nik', $data['nik'] ?? null], ['username', $data['username'] ?? null], ['email', $data['email'] ?? null]] as [$field, $value]) {
+            $value = $this->canonicalClientValue($field, $value);
+
             if ($value === null || $value === '') {
                 continue;
             }
@@ -355,108 +397,73 @@ class UserSyncService
             $existing = User::withTrashed()->where($field, $value)->first();
 
             if ($existing) {
-                return $this->identityExistsResult($existing, $field);
+                return $this->reconcileResult($index, 'create', 'failed', [
+                    'code' => 'identity_exists',
+                    'message' => strtoupper($field).' sudah digunakan user lain.',
+                    'existing_sso_id' => $existing->id,
+                    'field' => $field,
+                ]);
             }
         }
 
-        $role = null;
+        $role = array_key_exists('role', $data) && $data['role'] !== null && trim((string) $data['role']) !== ''
+            ? $this->resolveRole($data['role'])
+            : Role::where('name', 'user')->first();
 
-        if (array_key_exists('role', $payload) && $payload['role'] !== null && trim((string) $payload['role']) !== '') {
-            $role = $this->resolveRole($payload['role']);
-        } else {
-            $role = Role::where('name', 'user')->first();
-        }
-
-        $unit = null;
-
-        if (array_key_exists('organization_unit', $payload) && $payload['organization_unit'] !== null && trim((string) $payload['organization_unit']) !== '') {
-            $unit = $this->resolveOrganizationUnit($payload['organization_unit']);
-        }
+        $unit = array_key_exists('organization_unit', $data) && $data['organization_unit'] !== null && trim((string) $data['organization_unit']) !== ''
+            ? $this->resolveOrganizationUnit($data['organization_unit'])
+            : null;
 
         $user = User::create([
-            'name' => $name,
-            'nik' => $nik,
-            'username' => $username,
-            'email' => $email,
-            'password' => Str::random(40),
+            'name' => trim((string) $data['name']),
+            'nik' => $this->canonicalClientValue('nik', $data['nik'] ?? null),
+            'username' => trim((string) $data['username']),
+            'email' => trim((string) $data['email']),
+            'password' => $this->canonicalClientValue('password', $data['password'] ?? null) ?? Str::random(40),
             'role_id' => $role?->id,
             'organization_unit_id' => $unit?->id,
         ]);
 
         $user->refresh();
 
-        return [
-            'http' => 201,
-            'body' => ['data' => $this->snapshot($user)],
-            'status' => 'succeeded',
-            'user_id' => $user->id,
-        ];
+        return $this->reconcileResult($index, 'create', 'succeeded', [
+            'code' => 'created',
+            'data' => $this->snapshot($user),
+        ]);
     }
 
-    protected function handleUpdate(Client $client, int $ssoId, array $payload, ?string $key): array
+    protected function reconcileUpdate(Client $client, SsoClientSetting $settings, User $user, array $operation, array $data, int $index): array
     {
-        $this->assertAllowedKeys($payload, ['base_version', 'base', 'changes'], 'payload');
-        $this->rejectPassword($payload);
-
-        if (isset($payload['changes']) && is_array($payload['changes'])) {
-            $this->rejectPassword($payload['changes']);
-            $this->assertAllowedKeys($payload['changes'], self::SYNC_FIELDS, 'changes');
-        }
-
-        if (isset($payload['base']) && is_array($payload['base'])) {
-            $this->rejectPassword($payload['base']);
-            $this->assertAllowedKeys($payload['base'], self::SYNC_FIELDS, 'base');
-        }
-
-        $validator = Validator::make($payload, [
-            'base_version' => ['required', 'integer', 'min:1'],
-            'base' => ['nullable', 'array'],
-            'changes' => ['required', 'array', 'min:1'],
-        ]);
-
-        if ($validator->fails()) {
-            $this->throwValidation($validator->errors()->toArray());
-        }
-
-        $rawChanges = $payload['changes'];
-        $rawBase = is_array($payload['base'] ?? null) ? $payload['base'] : [];
-
-        $fieldRules = [
-            'name' => ['required', 'string', 'max:255'],
-            'nik' => ['nullable', 'string', 'max:50'],
-            'username' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255'],
-            'role' => ['nullable', 'string', 'max:255'],
-            'organization_unit' => ['nullable', 'string', 'max:255'],
-        ];
-
-        $valueRules = [];
-
-        foreach (array_keys($rawChanges) as $field) {
-            if (isset($fieldRules[$field])) {
-                $valueRules["changes.{$field}"] = $fieldRules[$field];
-            }
-        }
-
-        $valueValidator = Validator::make($payload, $valueRules);
-
-        if ($valueValidator->fails()) {
-            $errors = [];
-            foreach ($valueValidator->errors()->toArray() as $key => $messages) {
-                $errors[str_replace('changes.', '', $key)] = $messages;
-            }
-            $this->throwValidation($errors);
-        }
-
-        $user = User::withTrashed()->lockForUpdate()->find($ssoId);
-
-        if (! $user) {
-            throw new SyncException('not_found', 'User tidak ditemukan.', 404);
+        if (! $settings->can_update_users) {
+            return $this->reconcileForbidden($index, 'update');
         }
 
         $server = $this->canonicalServerValues($user);
-        $baseVersion = (int) $payload['base_version'];
+        $changes = [];
+
+        foreach (self::SYNC_FIELDS as $field) {
+            // Password hanya diproses bila dikirim eksplisit dan non-kosong (SSO = source of truth).
+            // Klien yang tidak mengirim password tidak boleh dianggap mengosongkan password.
+            if ($field === 'password' && (! array_key_exists('password', $data) || $this->canonicalClientValue('password', $data['password'] ?? null) === null)) {
+                continue;
+            }
+
+            $incoming = $this->canonicalClientValue($field, $data[$field] ?? null);
+
+            if (! $this->valuesEqual($incoming, $server[$field] ?? null)) {
+                $changes[$field] = $data[$field] ?? null;
+            }
+        }
+
+        if ($changes === []) {
+            return $this->reconcileResult($index, 'update', 'succeeded', [
+                'code' => 'unchanged',
+                'data' => $this->snapshot($user),
+            ]);
+        }
+
         $serverVersion = (int) $user->sync_version;
+        $baseVersion = (int) ($operation['base_version'] ?? $serverVersion);
 
         if ($baseVersion > $serverVersion) {
             throw new SyncException('invalid_base_version', 'base_version melebihi versi server.', 422, [
@@ -465,124 +472,60 @@ class UserSyncService
             ]);
         }
 
-        $normalizedChanges = [];
-        $baseValues = [];
-
-        foreach ($rawChanges as $field => $value) {
-            $normalizedChanges[$field] = $this->canonicalClientValue($field, $value);
-            $baseValues[$field] = array_key_exists($field, $rawBase)
-                ? $this->canonicalClientValue($field, $rawBase[$field])
-                : null;
-        }
-
-        // Update vs delete: user sudah dihapus di server.
-        if ($user->trashed()) {
+        if ($user->trashed() || $baseVersion < $serverVersion) {
+            // Tanpa base per-field, versi yang sudah berbeda tidak dapat dibuktikan
+            // non-overlap. Konflik adalah pilihan aman; admin menentukan pemenangnya.
             $conflict = $this->createConflict(
                 client: $client,
                 user: $user,
                 operation: 'update',
-                idempotencyKey: $key,
+                idempotencyKey: null,
                 baseVersion: $baseVersion,
                 serverVersion: $serverVersion,
-                conflictingFields: array_keys($rawChanges),
-                baseValues: $baseValues,
-                clientValues: $rawChanges,
+                conflictingFields: array_keys($changes),
+                baseValues: null,
+                clientValues: $changes,
                 serverValues: $server,
             );
 
-            return $this->conflictResult($conflict);
+            return $this->reconcileConflictResult($index, 'update', $conflict);
         }
 
-        $toApply = [];
-        $conflictingFields = [];
+        $this->applyFields($user, $changes);
 
-        if ($baseVersion === $serverVersion) {
-            $toApply = $rawChanges;
-        } else {
-            foreach ($normalizedChanges as $field => $newCanonical) {
-                if ($this->valuesEqual($newCanonical, $server[$field] ?? null)) {
-                    // Nilai client sudah sama dengan server → bukan perubahan.
-                    continue;
-                }
-
-                if ($this->valuesEqual($server[$field] ?? null, $baseValues[$field] ?? null)) {
-                    // Hanya client yang mengubah field ini → aman diterapkan.
-                    $toApply[$field] = $rawChanges[$field];
-                } else {
-                    $conflictingFields[] = $field;
-                }
-            }
-        }
-
-        if (! empty($conflictingFields)) {
-            $conflict = $this->createConflict(
-                client: $client,
-                user: $user,
-                operation: 'update',
-                idempotencyKey: $key,
-                baseVersion: $baseVersion,
-                serverVersion: $serverVersion,
-                conflictingFields: $conflictingFields,
-                baseValues: $baseValues,
-                clientValues: $rawChanges,
-                serverValues: array_intersect_key($server, array_flip(array_keys($rawChanges))) ?: $server,
-            );
-
-            return $this->conflictResult($conflict);
-        }
-
-        if (! empty($toApply)) {
-            $this->applyFields($user, $toApply);
-        }
-
-        return [
-            'http' => 200,
-            'body' => ['data' => $this->snapshot($user)],
-            'status' => 'succeeded',
-            'user_id' => $user->id,
-        ];
+        return $this->reconcileResult($index, 'update', 'succeeded', [
+            'code' => 'updated',
+            'data' => $this->snapshot($user),
+        ]);
     }
 
-    protected function handleDelete(Client $client, int $ssoId, array $payload, ?string $key): array
+    protected function reconcileDelete(Client $client, SsoClientSetting $settings, ?User $user, array $operation, int $index): array
     {
-        $this->assertAllowedKeys($payload, ['base_version', 'reason'], 'payload');
-
-        $validator = Validator::make($payload, [
-            'base_version' => ['required', 'integer', 'min:1'],
-            'reason' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        if ($validator->fails()) {
-            $this->throwValidation($validator->errors()->toArray());
+        if (! $settings->can_delete_users) {
+            return $this->reconcileForbidden($index, 'delete');
         }
-
-        $user = User::withTrashed()->lockForUpdate()->find($ssoId);
 
         if (! $user) {
-            throw new SyncException('not_found', 'User tidak ditemukan.', 404);
+            return $this->reconcileResult($index, 'delete', 'succeeded', [
+                'code' => 'noop',
+                'message' => 'User tidak ditemukan di SSO; tidak ada yang perlu dihapus.',
+            ]);
         }
 
-        $baseVersion = (int) $payload['base_version'];
         $serverVersion = (int) $user->sync_version;
-
-        if ($user->trashed()) {
-            // Sudah terhapus → 200 idempotent dengan tombstone.
-            return [
-                'http' => 200,
-                'body' => ['data' => [
-                    'sso_id' => $user->id,
-                    'sync_version' => (int) $user->sync_version,
-                    'deleted_at' => $user->deleted_at?->toIso8601String(),
-                ]],
-                'status' => 'succeeded',
-                'user_id' => $user->id,
-            ];
-        }
+        $baseVersion = (int) ($operation['base_version'] ?? $serverVersion);
 
         if ($baseVersion > $serverVersion) {
             throw new SyncException('invalid_base_version', 'base_version melebihi versi server.', 422, [
                 'base_version' => $baseVersion,
                 'server_version' => $serverVersion,
+            ]);
+        }
+
+        if ($user->trashed()) {
+            return $this->reconcileResult($index, 'delete', 'succeeded', [
+                'code' => 'deleted',
+                'data' => $this->snapshot($user),
             ]);
         }
 
@@ -591,35 +534,54 @@ class UserSyncService
                 client: $client,
                 user: $user,
                 operation: 'delete',
-                idempotencyKey: $key,
+                idempotencyKey: null,
                 baseVersion: $baseVersion,
                 serverVersion: $serverVersion,
                 conflictingFields: [],
                 baseValues: null,
-                clientValues: [
-                    'deleted_at' => now()->toIso8601String(),
-                    'reason' => $payload['reason'] ?? null,
-                ],
+                clientValues: ['deleted_at' => now()->toIso8601String()],
                 serverValues: $this->canonicalServerValues($user),
             );
 
-            return $this->conflictResult($conflict);
+            return $this->reconcileConflictResult($index, 'delete', $conflict);
         }
 
         $user->delete();
         $this->tokens->revokeForUser($user->id);
 
-        return [
-            'http' => 200,
-            'body' => ['data' => [
-                'sso_id' => $user->id,
-                'sync_version' => (int) $user->sync_version,
-                'deleted_at' => $user->deleted_at?->toIso8601String(),
-            ]],
-            'status' => 'succeeded',
-            'user_id' => $user->id,
-        ];
+        return $this->reconcileResult($index, 'delete', 'succeeded', [
+            'code' => 'deleted',
+            'data' => $this->snapshot($user),
+        ]);
     }
+
+    protected function reconcileForbidden(int $index, string $operation): array
+    {
+        return $this->reconcileResult($index, $operation, 'failed', [
+            'code' => 'sync_forbidden',
+            'message' => 'Client tidak memiliki izin untuk operasi ini.',
+        ]);
+    }
+
+    protected function reconcileConflictResult(int $index, string $operation, SyncConflict $conflict): array
+    {
+        $result = $this->conflictResult($conflict);
+
+        return $this->reconcileResult($index, $operation, 'conflict', [
+            'code' => 'conflict',
+            'details' => $result['body'],
+        ]);
+    }
+
+    protected function reconcileResult(int $index, string $operation, string $status, array $extra = []): array
+    {
+        return array_merge([
+            'index' => $index,
+            'operation' => $operation,
+            'status' => $status,
+        ], $extra);
+    }
+
 
     protected function conflictResult(SyncConflict $conflict): array
     {
@@ -643,29 +605,6 @@ class UserSyncService
             'body' => $body,
             'status' => 'conflict',
             'user_id' => $conflict->user_id,
-        ];
-    }
-
-    protected function identityExistsResult(User $existing, string $field): array
-    {
-        $message = match ($field) {
-            'nik' => 'NIK sudah digunakan user lain.',
-            'username' => 'Username sudah digunakan user lain.',
-            'email' => 'Email sudah digunakan user lain.',
-            default => "Field {$field} sudah digunakan user lain.",
-        };
-
-        return [
-            'http' => 409,
-            'body' => [
-                'code' => 'identity_exists',
-                'message' => $message,
-                'existing_sso_id' => $existing->id,
-                'field' => $field,
-                'details' => ['existing_sso_id' => $existing->id, 'field' => $field],
-            ],
-            'status' => 'failed',
-            'user_id' => $existing->id,
         ];
     }
 
@@ -929,6 +868,12 @@ class UserSyncService
                 case 'email':
                     $attributes['email'] = trim((string) $value);
                     break;
+                case 'password':
+                    $password = $this->canonicalClientValue('password', $value);
+                    if ($password !== null) {
+                        $attributes['password'] = $password;
+                    }
+                    break;
                 case 'role':
                     $role = $this->resolveRole($value);
                     $attributes['role_id'] = $role?->id;
@@ -1029,12 +974,6 @@ class UserSyncService
         return $unit;
     }
 
-    protected function rejectPassword(array $payload): void
-    {
-        if (array_key_exists('password', $payload)) {
-            $this->throwValidation(['password' => ['Password tidak dapat disinkronkan.']]);
-        }
-    }
 
     protected function assertAllowedKeys(array $payload, array $allowed, string $label): void
     {
@@ -1052,18 +991,5 @@ class UserSyncService
     protected function throwValidation(array $errors): never
     {
         throw new SyncException('validation_failed', 'Data yang dikirim tidak valid.', 422, ['errors' => $errors]);
-    }
-
-    protected function canonicalize(mixed $value): mixed
-    {
-        if (! is_array($value)) {
-            return $value;
-        }
-
-        if (! array_is_list($value)) {
-            ksort($value);
-        }
-
-        return array_map(fn ($v) => $this->canonicalize($v), $value);
     }
 }

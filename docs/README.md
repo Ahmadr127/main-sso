@@ -1,11 +1,10 @@
 # Dokumentasi Pengembangan SSO
 
 Dokumen pada folder ini berisi hasil **analisis dan perencanaan** pengembangan proyek `main-sso`.
-Implementasi berjalan sejak 18 Desember 2026: P0, Audit/Riwayat, Signing Key, dan Sync API selesai & teruji (38 test lulus); kit client sudah diterapkan di PUM dengan pola **Transactional Outbox** (`sso_sync_outbox` + Artisan Command `sso:sync`). Lihat progres di [task-pengembangan-sso.md](task-pengembangan-sso.md).
 
 - Basis analisis: branch `refactor-sso`, commit `eafda3b`
 - Tanggal: 18 Desember 2026
-- Status: **Final — siap dijadikan acuan implementasi; implementasi berjalan** (belum di-commit)
+- Status: **implementasi berjalan** (P0, Audit/Riwayat, Signing Key, dan Sync API dasar selesai & teruji). Arsitektur sinkronisasi client disederhanakan menjadi **reconcile batch** (`POST /api/sync/reconcile`, push+pull dalam satu panggilan) agar client tidak perlu trait/outbox/Idempotency-Key.
 
 ## Daftar Dokumen
 
@@ -13,17 +12,16 @@ Implementasi berjalan sejak 18 Desember 2026: P0, Audit/Riwayat, Signing Key, da
 |---|---|
 | [analisis-dan-rancangan-sso.md](analisis-dan-rancangan-sso.md) | Analisis kondisi sistem, kekurangan/masalah, rancangan arsitektur, rancangan database/API/UI, tahapan implementasi & dependensi |
 | [task-pengembangan-sso.md](task-pengembangan-sso.md) | Backlog task terstruktur berdasarkan prioritas, dependensi, estimasi, dan kriteria selesai |
+| [sync-integration-guide.md](sync-integration-guide.md) | Kontrak integrasi sinkronisasi user (reconcile, dua arah, sederhana untuk client) |
 
 ## Ringkasan Singkat
 
-Empat fokus pengembangan dan urutan pengerjaan yang direkomendasikan:
+Empat fokus pengembangan:
 
 1. **Prasyarat keamanan & kualitas data** — tutup celah registrasi role, rate limit login, audit data NIK, baseline test.
 2. **Audit Log & Riwayat Perubahan User** — satu fondasi `audit_logs` (single source of truth) dengan tampilan audit global dan riwayat per user.
 3. **Manajemen Signing Key di dashboard** — generate, lihat, rotasi, dan cabut OAuth2/Passport key tanpa CLI, lengkap dengan audit dan pengaman.
-4. **Sinkronisasi Data User dua arah** — API pull/push dengan optimistic locking, three-way merge, antrean konflik, idempotency, retry, dan referensi kit client.
-
-Audit log dikerjakan lebih dulu karena menjadi fondasi pencatatan untuk manajemen key dan sinkronisasi.
+4. **Sinkronisasi Data User dua arah** — endpoint `POST /api/sync/reconcile` (push snapshot + pull perubahan SSO, termasuk tombstone), optimistic version check, konflik, audit/riwayat. Client cukup 1 command + scheduler; tanpa outbox/trait.
 
 ## Urutan Task per Prioritas
 

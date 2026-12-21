@@ -1,12 +1,11 @@
 # Panduan Integrasi Sinkronisasi User (SSO ↔ Aplikasi Client)
 
 Dokumen kontrak **Sync API** `main-sso` (hub). Berlaku untuk aplikasi client yang perlu
-menyinkronkan data user dua arah dengan SSO. Rancangan lengkap:
-[analisis-dan-rancangan-sso.md](analisis-dan-rancangan-sso.md) §4.6 & §6.3.
-Kit referensi client: [client-sync-kit/](client-sync-kit/README.md).
+menyinkronkan data user dua arah dengan SSO.
 
 - Base URL: `https://sso.example` (ganti sesuai environment; selalu HTTPS di production)
 - Semua respons JSON. Tidak ada field password/token user yang pernah dikirim.
+- **Satu endpoint utama:** `POST /api/sync/reconcile` (push + pull dalam satu panggilan).
 
 ---
 
@@ -36,8 +35,7 @@ scope=
 ```
 
 Respons `200`: `{ "access_token": "...", "token_type": "Bearer", "expires_in": 86400 }`.
-Cache token sampai mendekati `expires_in`, lalu minta baru. Penerbitan token tercatat di
-audit log (`oauth.token.issued`, actor client) — nilai token tidak pernah dicatat.
+Cache token sampai mendekati `expires_in`, lalu minta baru.
 
 Rate limit: **60 request/menit per client** (dapat diatur `SSO_SYNC_RATE_LIMIT`).
 Lewat batas → `429` dengan header `Retry-After`.
@@ -47,10 +45,10 @@ Lewat batas → `429` dengan header `Retry-After`.
 Setiap user SSO punya `sso_id` (= `users.id`) dan `sync_version` (integer, mulai 1).
 `sync_version` **naik tepat satu** setiap perubahan efektif pada field tersinkron
 (`name, nik, username, email, role, organization_unit`) termasuk soft delete & restore,
-dari jalur mana pun (form admin, import, org member, sync). Perubahan password saja
+dari jalur mana pun (form admin, import, org member, reconcile sync). Perubahan password saja
 **tidak** menaikkan versi. Password tidak pernah disinkronkan.
 
-Snapshot user (dipakai pull, respons push, dan sebagian besar `/api/user`):
+Snapshot user:
 
 ```json
 {
@@ -67,266 +65,153 @@ Snapshot user (dipakai pull, respons push, dan sebagian besar `/api/user`):
 }
 ```
 
-Catatan pencocokan di sisi client:
-
-- Cocokkan berdasarkan **`sso_id`**; fallback aman ke `nik` bila `sso_id` belum diketahui.
+Catatan:
+- Cocokkan berdasarkan **`sso_id`**; fallback aman ke `nik` lalu `username` lalu `email`.
 - `deleted_at` terisi = **tombstone**: soft delete user lokal (jangan hard delete bila
   logika audit lokal bergantung padanya).
-- `role` dikirim sebagai slug `name` (mis. `user`, `admin`); `organization_unit` sebagai
-  **kode** (`KEU`). Petakan ke role/unit lokal; bila tidak ada padanan, pakai fallback
-  yang ditentukan tim dan catat log — jangan gagalkan seluruh siklus sync.
+- `role` dikirim sebagai slug `name`; `organization_unit` sebagai **kode** (`code`). Petakan
+  ke role/unit lokal; bila tidak ada padanan, pakai fallback dan catat log.
 - Terapkan snapshot secara idempotent berdasarkan `sso_id + sync_version`: snapshot dengan
   versi ≤ yang sudah diterapkan boleh diabaikan.
 
-## 3. Pull (tarik perubahan dari SSO)
+## 3. Endpoint utama: `POST /api/sync/reconcile`
+
+Satu panggilan = **push** perubahan lokal + **pull** perubahan SSO.
 
 ```http
-GET /api/sync/users?limit=200&cursor=<opaque dari respons sebelumnya>
+POST /api/sync/reconcile
 Authorization: Bearer <token>
+Content-Type: application/json
 Accept: application/json
+
+{
+  "cursor": "<cursor terakhir dari meta.next_cursor, atau null saat pertama>",
+  "limit": 100,
+  "push": [
+    {
+      "sso_id": 42,
+      "base_version": 3,
+      "deleted": false,
+      "data": {
+        "name": "Budi Santoso",
+        "nik": "3201010101010001",
+        "username": "budi",
+        "email": "budi@example.test",
+        "role": "user",
+        "organization_unit": "KEU"
+      }
+    },
+    {
+      "sso_id": 99,
+      "base_version": 1,
+      "deleted": true,
+      "data": {}
+    }
+  ]
+}
 ```
 
-- Urutan `(updated_at, id)`; termasuk user terhapus (tombstone).
-- `limit`: default 200, maksimum 500 (nilai lebih besar dipotong).
-- Respons:
+Field request:
+- `cursor` (nullable string): cursor terakhir yang disimpan client. Kosong/null = pull awal.
+- `limit` (int, default 200, maks 500): jumlah maksimum item pull.
+- `push` (array, maks 200): daftar snapshot user lokal yang berubah sejak siklus terakhir.
+  - `sso_id` (nullable int): id user di SSO. `null` untuk user lokal baru yang belum punya sso_id.
+  - `base_version` (nullable int): `sync_version` SSO terakhir yang diketahui client.
+  - `deleted` (bool): `true` jika user dihapus secara lokal.
+  - `data` (object): snapshot field tersinkron (`name, nik, username, email, role, organization_unit`).
+
+Respons `200`:
 
 ```json
 {
-  "data": [ /* snapshot, terurut */ ],
+  "data": [
+    { "sso_id": 7, "name": "Ani", "...": "...", "sync_version": 2, "deleted_at": null }
+  ],
   "meta": {
-    "next_cursor": "eyJ1IjoiMjAyNi0xMi0xOCAwOTozMDowMCIsImlkIjo0MiwibW9yZSI6MX0",
-    "has_more": true,
+    "next_cursor": "eyJ1Ijoi...In0",
+    "has_more": false,
     "server_time": "2026-12-18T09:31:00+00:00"
-  }
+  },
+  "results": [
+    {
+      "index": 0,
+      "operation": "update",
+      "status": "succeeded",
+      "code": "updated",
+      "data": { "sso_id": 42, "sync_version": 4, "name": "Budi Santoso", "...": "..." }
+    },
+    {
+      "index": 1,
+      "operation": "delete",
+      "status": "conflict",
+      "code": "conflict",
+      "details": { "conflict_id": 17, "server_version": 2, "conflicting_fields": [], "server_values": { "..." : "..." } }
+    }
+  ]
 }
 ```
 
-- Ikuti `next_cursor` selama `has_more=true`. Simpan cursor terakhir **hanya setelah**
-  seluruh halaman berhasil diterapkan. Pull berikutnya cukup mengirim cursor terakhir.
-- Cursor antar-siklus memakai jendela overlap 60 detik (`SSO_SYNC_CURSOR_OVERLAP`),
-  sehingga update yang terjadi saat pull berjalan tidak hilang; duplikat akibat overlap
-  aman karena penerapan idempotent per `sso_id + sync_version`.
-- Pull pertama (tanpa cursor) mengembalikan seluruh user.
-- Cursor tidak valid → `422 validation_failed` (`errors.cursor`).
-- Pull tidak menulis audit log; `last_seen_at` client diperbarui server pada respons sukses.
+Arti `results[*]`:
+- `succeeded` + `created|updated|deleted|unchanged`: simpan `sso_id` dan `sync_version` dari `data` ke user lokal.
+- `failed` + `identity_exists`: NIK/username/email bentrok (`existing_sso_id`, `field`). Link user lokal ke `existing_sso_id`, lalu kirim lagi pada siklus berikutnya.
+- `conflict`: versi/keadaan SSO bentrok. Selesaikan di dashboard SSO (**SSO → Sinkronisasi → Konflik**), lalu jalankan sync lagi. Tidak ada perubahan parsial.
+- `failed` + `sync_forbidden`: flag izin operasi client tidak aktif.
+- `failed` + `validation_failed|invalid_base_version|not_found`: perbaiki data lokal / kirim ulang dengan versi yang benar.
 
-## 4. Push: create
+## 4. Perilaku penting
 
-Butuh flag `can_create_users`. Wajib header `Idempotency-Key` (maks 64 karakter).
+- **Idempotent alami.** Mengirim snapshot user yang sama berulang kali aman: server membandingkan
+  nilai kanonik; bila sudah sama, hasil `unchanged` (tanpa kenaikan versi).
+- **Resolusi identitas di server.** Server mencocokkan berdasarkan `sso_id` → `nik` → `username` → `email`.
+  Client tidak perlu mengelola UUID idempotency.
+- **Dua arah lewat satu endpoint.** `push` memproses perubahan lokal, `data/meta` membawa perubahan SSO.
+- **Soft delete & restore.** `deleted=true` menghapus (soft delete) user di SSO; snapshot pull dengan
+  `deleted_at` terisi berarti client harus soft delete user lokal. Restore dapat dikirim sebagai snapshot aktif (`deleted=false`).
+- **Password tidak pernah disinkronkan.** Payload yang berisi field `password` ditolak.
+- **Konflik.** Jika `base_version` lebih kecil dari versi server dan data bentrok, SSO membuat record konflik
+  dan mengembalikan item `conflict` (tanpa perubahan parsial). Admin menyelesaikan di dashboard; setelah itu
+  client menarik snapshot terbaru lewat reconcile berikutnya.
+- **Token user dicabut** saat user dihapus/di-soft-delete lewat reconcile atau saat sync dinonaktifkan.
 
-```http
-POST /api/sync/users
-Authorization: Bearer <token>
-Idempotency-Key: <uuid unik per operasi>
-Content-Type: application/json
+## 5. Kode error HTTP (level request)
 
-{
-  "name": "Budi Santoso",
-  "nik": "3201010101010001",
-  "username": "budi",
-  "email": "budi@example.test",
-  "role": "user",
-  "organization_unit": "KEU"
-}
-```
+| HTTP | `code` | Arti |
+|---|---|---|
+| 401 | `unauthenticated` | Token tidak ada/tidak valid, atau token user biasa |
+| 403 | `sync_disabled` | Sinkronisasi nonaktif / grant client_credentials dicabut / client dicabut |
+| 422 | `validation_failed` | Payload/cursor tidak valid |
+| 429 | (rate limited) | Melewati batas request/menit (`Retry-After`) |
+| 503 | `signing_key_unavailable` | Signing key OAuth2 belum tersedia di SSO |
 
-- `name`, `username`, `email` wajib; `nik`, `role`, `organization_unit` opsional
-  (`role` kosong → role default `user`).
-- Sukses → `201 { "data": <snapshot> }`. Simpan `sso_id` & `sync_version` di lokal.
-- NIK/username/email sudah dipakai user lain (termasuk yang terhapus) →
-  `409 identity_exists` dengan `existing_sso_id` dan `field`. Client harus menyelesaikan
-  pemetaan lokal; jangan retry membabi buta.
-- Field `password` atau field asing apa pun → `422 validation_failed`.
-- Role/unit tidak ditemukan → `422 validation_failed` (`errors.role` / `errors.organization_unit`).
+Error per-item dikembalikan di `results[*]` (HTTP request tetap 200 selama autentikasi/validasi request lolos).
 
-## 5. Push: update (optimistic locking + three-way merge)
+## 6. Integrasi di client (pola minimal)
 
-Butuh flag `can_update_users`, header `Idempotency-Key` wajib.
+1. Tambahkan kolom `sso_id`, `sso_sync_version`, `sso_synced_at`, `deleted_at` pada tabel user lokal.
+2. Login SSO: lookup `sso_id` → `nik` → `email`, simpan `sso_id/sso_sync_version/sso_synced_at`.
+3. Buat command `sso:sync`:
+   - ambil token `client_credentials` (cache ~55 menit);
+   - ambil user lokal yang berubah (`updated_at >= last_sync_window`);
+   - kirim ke `POST /api/sync/reconcile` beserta `cursor` terakhir;
+   - terapkan `results` (simpan `sso_id`/`sso_sync_version`) dan `data` (upsert/tombstone) secara idempotent;
+   - simpan `meta.next_cursor`.
+4. Jadwalkan command tiap menit. **Tidak perlu queue worker, tidak perlu tabel outbox.**
 
-```http
-PATCH /api/sync/users/{sso_id}
-Authorization: Bearer <token>
-Idempotency-Key: <uuid unik per operasi>
-Content-Type: application/json
-
-{
-  "base_version": 3,
-  "base":    { "name": "Nama Lama", "email": "lama@example.test" },
-  "changes": { "name": "Nama Baru" }
-}
-```
-
-- `base_version`: `sync_version` terakhir yang diketahui client.
-- `base`: nilai field yang client ketahui pada `base_version` (cukup field yang diubah).
-- `changes`: perubahan yang diinginkan client (minimal 1 field; hanya field tersinkron).
-- Fast-path (`base_version` sama dengan versi server): perubahan diterapkan → `200 <snapshot>`.
-- Merge (`base_version` lebih kecil): per field — bila hanya client yang mengubah field
-  sejak `base`, perubahan diterapkan otomatis. Bila **client dan server mengubah field
-  yang sama ke nilai berbeda** → konflik (lihat §7), **tidak ada perubahan parsial**.
-- Nilai client yang sudah sama dengan server bukan konflik.
-- `base_version > server_version` → `422 invalid_base_version`.
-- Update pada user yang sudah dihapus di server → `409 conflict` (delete-vs-update).
-- User tidak ditemukan / `sso_id` non-numerik → `404 not_found`.
-
-## 6. Push: delete
-
-Butuh flag `can_delete_users`, header `Idempotency-Key` wajib.
-
-```http
-DELETE /api/sync/users/{sso_id}
-Authorization: Bearer <token>
-Idempotency-Key: <uuid unik per operasi>
-Content-Type: application/json
-
-{ "base_version": 4, "reason": "tidak aktif" }
-```
-
-- Sukses → `200 { "data": { "sso_id": 42, "sync_version": 5, "deleted_at": "..." } }`;
-  token OAuth milik user dicabut server.
-- Sudah terhapus → `200` idempotent dengan tombstone yang sama.
-- `base_version < server_version` → `409 conflict` delete-vs-update (§7).
-- `base_version > server_version` → `422 invalid_base_version`.
-
-## 7. Konflik & resolusi
-
-Respons konflik (`409`):
-
-```json
-{
-  "code": "conflict",
-  "message": "Data user telah berubah di server SSO.",
-  "conflict_id": 17,
-  "server_version": 5,
-  "conflicting_fields": ["name"],
-  "server_values": { "name": "Nama Server" },
-  "details": { "conflict_id": 17, "server_version": 5, "conflicting_fields": ["name"], "server_values": { "name": "Nama Server" } }
-}
-```
-
-Aturan main:
-
-- Client **tidak** dapat menyelesaikan konflik lewat API. Konflik hanya selesai oleh
-  admin di dashboard SSO (**SSO → Sinkronisasi → Konflik**): *Gunakan Data SSO* atau
-  *Gunakan Data Client* (keduanya menaikkan `sync_version`).
-- Client menandai item outbox terkait sebagai `conflict` dan berhenti me-retry item itu.
-- Setelah admin menyelesaikan, jalankan pull: snapshot terbaru (versi naik) menimpa lokal,
-  termasuk hasil *Gunakan Data Client* maupun *Gunakan Data SSO*, dan untuk konflik
-  update-vs-delete hasil `use_client` mengembalikan user yang aktif kembali.
-- Data yang kalah tidak hilang diam-diam: perbandingan base/client/server dan catatan
-  resolusi tersimpan di record konflik + audit log + riwayat user.
-
-## 8. Idempotency & retry
-
-- Setiap push `POST/PATCH/DELETE` wajib `Idempotency-Key` unik per operasi bisnis
-  (disarankan UUIDv4). Key yang sama + payload sama → respons tersimpan diulang persis
-  (dengan header `X-Idempotent-Replay: true`), tanpa efek ganda — termasuk replay `409`.
-- Key sama + payload berbeda → `422 idempotency_key_reused`. Payload dibandingkan secara
-  kanonik (urutan key JSON tidak berpengaruh).
-- Retry aman dilakukan untuk: timeout/koneksi putus, `5xx`, dan `429` (hormati `Retry-After`)
-  — **selalu dengan Idempotency-Key yang sama**. Respons hilang setelah commit server
-  ditangani replay ini.
-- Jangan retry otomatis untuk `401/403/404/409/422`: selesaikan penyebabnya
-  (kredensial/izin, data tidak ada, konflik → tunggu resolusi admin, validasi → perbaiki payload).
-- Tanpa/terlalu panjang (>64) key → `422 validation_failed` (`errors.idempotency_key`).
-
-## 9. Kode error
-
-Semua error Sync API berbentuk `{ "code": "...", "message": "...", ... }`:
-
-| HTTP | `code` | Arti | Tindakan client |
-|---|---|---|---|
-| 401 | `unauthenticated` | Token tidak ada/tidak valid, atau token user biasa | Ambil token `client_credentials` baru; pastikan Bearer benar |
-| 403 | `sync_disabled` | Sync nonaktif untuk client (settings mati / grant dicabut / client dicabut) | Hubungi admin SSO |
-| 403 | `sync_forbidden` | Flag izin operasi tidak diberikan | Minta admin aktifkan flag terkait |
-| 404 | `not_found` | User/`sso_id` tidak ditemukan | Tandai item gagal; cek mapping lokal |
-| 409 | `identity_exists` | NIK/username/email dipakai user lain (+`existing_sso_id`, `field`) | Selesaikan pemetaan identitas lokal |
-| 409 | `conflict` | Bentrok pengubahan (+`conflict_id`, `server_version`, `conflicting_fields`, `server_values`) | Tandai `conflict`, tunggu resolusi admin, lalu pull |
-| 422 | `validation_failed` | Payload/cursor/key tidak valid (+`errors`) | Perbaiki payload sesuai `errors` |
-| 422 | `invalid_base_version` | `base_version` melebihi versi server | Pull dulu, ambil versi terbaru, kirim ulang |
-| 422 | `idempotency_key_reused` | Key dipakai untuk payload berbeda | Pakai key baru untuk operasi baru |
-| 429 | `rate_limited` | Melewati batas request/menit (+`Retry-After`) | Backoff, retry key sama |
-| 503 | `signing_key_unavailable` | Signing key OAuth2 belum tersedia di SSO | Tunggu admin membuat key; retry dengan backoff |
-
-## 10. Integrasi di client
-
-Detail + kode siap salin di [client-sync-kit/README.md](client-sync-kit/README.md).
-
-### 10.1 Pola utama — Transactional Outbox (direkomendasikan)
-
-Perubahan user di client ditulis ke tabel `sso_sync_outbox` **di transaksi database yang
-sama** dengan perubahan user, lalu dikirim ke SSO oleh Artisan Command `sso:sync` yang
-dijadwalkan (default tiap menit). Tidak ada request HTTP di request pengguna.
-
-Komponen (semua tersedia siap salin di kit):
-
-| File | Peran |
-|---|---|
-| `app/Traits/SyncsSsoUser.php` | Menulis 1 baris outbox pada `created`/`updated`/`deleted` (tanpa HTTP); koalesensi anti-duplikasi; `User::withoutSsoSync()` untuk menekan outbox |
-| `app/Models/SsoSyncOutbox.php` | Model + konstanta status (`pending`, `processing`, `conflict`, `failed`, `done`) |
-| `app/Services/SsoSyncService.php` | Cache token `client_credentials`, kirim per baris dengan `Idempotency-Key` persisten, klaim atomik + visibility timeout, retry/backoff, konflik |
-| `app/Console/Commands/SsoSyncCommand.php` | `sso:sync {--limit=50} {--status}` |
-
-Alur per baris: `pending` → klaim atomik `processing` (`attempts+1`, visibility timeout
-5 menit) → kirim ke Sync API → `done` (simpan `sso_id`/`sso_sync_version` ke user lokal) /
-`pending` lagi dengan backoff (`0`, `401`, `403`, `408`, `425`, `429`, `5xx`) / `conflict`
-(semua `409`, detail di `last_response`) / `failed` (4xx lain).
-
-Yang perlu disepakati:
-
-- **Tidak ada pull dua arah**: perubahan dari SSO tidak ditarik otomatis. User dari SSO
-  dikenali saat login lewat callback (`sso_id` → fallback `nik` → `email`), dan penulisan
-  di callback dibungkus `User::withoutSsoSync()` agar tidak memantul ke outbox.
-- **Tahan gangguan**: bila SSO mati, event tetap tersimpan dan dicoba ulang otomatis
-  sampai SSO kembali — retry berlanjut tanpa batas (backoff maksimum 30 menit) dengan
-  `Idempotency-Key` yang sama sehingga tidak ada pengiriman ganda.
-- **Kegagalan worker tidak menghilangkan event**: baris yang macet di `processing`
-  dikembalikan ke `pending` setelah visibility timeout.
-- **Urutan per user** dijaga: baris lebih baru menunggu baris lebih lama selesai.
-- `php artisan sso:sync --status` menampilkan ringkasan antrean dan item
-  `conflict`/`failed` terbaru.
-
-### 10.2 Opsional — pull berkala
-
-Hanya bila client memang perlu menarik perubahan dari SSO. Kontrak
-`GET /api/sync/users?cursor=...` tetap tersedia (lihat §5). Aturan: semua penulisan hasil
-pull wajib dibungkus `User::withoutSsoSync(...)` / `saveQuietly()` agar tidak memicu
-outbox, pencocokan user `sso_id` → `nik` → `email`, dan jangan menimpa field lokal yang
-outbox-nya masih `pending` (biarkan server menjawab `409 conflict`).
-
-Contoh mini (PHP/Laravel, bentuk form untuk token):
+Contoh ambil token (PHP/Laravel):
 
 ```php
-$token = Http::asForm()->post("$ssoUrl/oauth/token", [
+$token = Http::asForm()->post($ssoUrl.'/oauth/token', [
     'grant_type' => 'client_credentials',
-    'client_id' => config('services.sso_sync.client_id'),
-    'client_secret' => config('services.sso_sync.client_secret'),
+    'client_id' => config('services.sso.client_id'),
+    'client_secret' => config('services.sso.client_secret'),
     'scope' => '',
-])->json('access_token');
-
-$push = Http::withToken($token)
-    ->withHeader('Idempotency-Key', $operationUuid)
-    ->patch("$ssoUrl/api/sync/users/{$ssoId}", [
-        'base_version' => $localVersion,
-        'base' => ['name' => $baseName],
-        'changes' => ['name' => $newName],
-    ]);
+])->throw()->json('access_token');
 ```
 
-Implementasi referensi lengkap (Laravel): [client-sync-kit/README.md](client-sync-kit/README.md).
+## 7. Konfigurasi
 
-## 11. Konfigurasi & operasional
+SSO (`.env`): `SSO_KEY_PATH`, `SSO_KEY_BITS`, `SSO_SYNC_CURSOR_OVERLAP`, `SSO_SYNC_RATE_LIMIT`.
 
-Variabel `.env` di SSO (lihat `.env.example`): `SSO_KEY_PATH`, `SSO_KEY_BITS`,
-`SSO_IMPORT_PASSWORD`, `SSO_SYNC_CURSOR_OVERLAP`, `SSO_SYNC_RATE_LIMIT`.
+Client (`.env`): `SSO_SYNC_ENABLED`, `SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`.
 
-Di client: `SSO_SYNC_ENABLED=false` (default mati — tidak ada outbox yang ditulis dan
-tidak ada request HTTP bila mati), `SSO_BASE_URL`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`,
-`SSO_SYNC_CONNECT_TIMEOUT` (default 3), `SSO_SYNC_TIMEOUT` (default 10).
-Jadwalkan `php artisan sso:sync` lewat scheduler Laravel (default tiap menit,
-`withoutOverlapping()`), atau jalankan manual saat dibutuhkan.
-Pantau di dashboard SSO: *Terakhir Terlihat* per client, daftar konflik terbuka, dan
-riwayat operasi. Matikan sync client untuk keadaan darurat dari halaman Klien
-Sinkronisasi — token client_credentials yang beredar langsung dicabut.
-
-Keamanan: secret hanya di `.env` client; HTTPS wajib; jangan log token/sverifikasi
-payload berisi secret; rotasi secret = cabut client lama & terbitkan client baru di SSO.
+Keamanan: secret hanya di `.env`; HTTPS wajib; jangan log token; rotasi secret = cabut/terbitkan client baru di SSO.

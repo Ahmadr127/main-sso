@@ -22,9 +22,6 @@
                 <a href="{{ route('sso.sync.clients.index') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 text-sm font-semibold rounded-lg hover:bg-teal-50">
                     <i class="fas fa-plug mr-2"></i> Klien Sinkronisasi
                 </a>
-                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
-                    <i class="fas fa-list-check mr-2"></i> Operasi
-                </a>
             </div>
         </div>
 

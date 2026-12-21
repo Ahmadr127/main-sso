@@ -17,8 +17,5 @@ Route::middleware('auth:api')->group(function () {
 Route::prefix('sync')
     ->middleware([AuthenticateSyncClient::class, 'throttle:sync-client'])
     ->group(function () {
-        Route::get('/users', [SyncController::class, 'pull']);
-        Route::post('/users', [SyncController::class, 'store']);
-        Route::patch('/users/{ssoId}', [SyncController::class, 'update']);
-        Route::delete('/users/{ssoId}', [SyncController::class, 'destroy']);
+        Route::post('/reconcile', [SyncController::class, 'reconcile']);
     });

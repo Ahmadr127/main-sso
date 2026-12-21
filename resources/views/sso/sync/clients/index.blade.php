@@ -17,9 +17,6 @@
                         <span class="ml-2 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-xs">{{ array_sum($openConflicts->all()) }}</span>
                     @endif
                 </a>
-                <a href="{{ route('sso.sync.operations.index') }}" class="inline-flex items-center px-4 py-2 bg-teal-500/40 text-white text-sm font-semibold rounded-lg hover:bg-teal-500/60 border border-teal-400">
-                    <i class="fas fa-list-check mr-2"></i> Operasi
-                </a>
                 <a href="{{ route('sso.integration-guide') }}" class="inline-flex items-center px-4 py-2 bg-white text-teal-700 text-sm font-semibold rounded-lg hover:bg-teal-50">
                     <i class="fas fa-book mr-2"></i> Panduan Sinkronisasi
                 </a>
@@ -139,20 +136,20 @@
                                                     <input type="hidden" name="can_create_users" value="0">
                                                     <label class="flex items-center gap-2 text-sm text-gray-700">
                                                         <input type="checkbox" name="can_create_users" value="1" @checked($setting?->can_create_users)>
-                                                        Buat user baru (<code>POST /api/sync/users</code>)
+                                                        Buat user baru saat reconcile
                                                     </label>
                                                     <input type="hidden" name="can_update_users" value="0">
                                                     <label class="flex items-center gap-2 text-sm text-gray-700">
                                                         <input type="checkbox" name="can_update_users" value="1" @checked($setting?->can_update_users)>
-                                                        Ubah user (<code>PATCH /api/sync/users/{sso_id}</code>)
+                                                        Ubah user saat reconcile
                                                     </label>
                                                     <input type="hidden" name="can_delete_users" value="0">
                                                     <label class="flex items-center gap-2 text-sm text-gray-700">
                                                         <input type="checkbox" name="can_delete_users" value="1" @checked($setting?->can_delete_users)>
-                                                        Hapus user (<code>DELETE /api/sync/users/{sso_id}</code>)
+                                                        Hapus/nonaktifkan user saat reconcile
                                                     </label>
                                                 </div>
-                                                <p class="text-xs text-gray-500 mt-2">Jika sinkronisasi aktif, client selalu boleh membaca (<code>GET /api/sync/users</code>).</p>
+                                                <p class="text-xs text-gray-500 mt-2">Endpoint sinkronisasi: <code class="bg-gray-100 px-1 rounded">POST /api/sync/reconcile</code> (push + pull dalam satu panggilan).</p>
                                             </div>
 
                                             <div class="flex justify-end gap-2">

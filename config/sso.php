@@ -32,7 +32,6 @@ return [
         'pull_default_limit' => 200,
         'pull_max_limit' => 500,
         'rate_limit_per_minute' => (int) env('SSO_SYNC_RATE_LIMIT', 60),
-        'idempotency_retention_days' => 30,
         'login_rate_limit_per_minute' => 5,
     ],
 

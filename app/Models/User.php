@@ -25,6 +25,7 @@ class User extends Authenticatable implements OAuthenticatable
         'nik',
         'username',
         'email',
+        'password',
         'role_id',
         'organization_unit_id',
     ];

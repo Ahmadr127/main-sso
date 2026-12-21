@@ -221,12 +221,6 @@
                                 <span class="sidebar-text ml-2 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold">{{ $openSyncConflicts }}</span>
                             @endif
                         </a>
-                        <a href="{{ route('sso.sync.operations.index') }}"
-                           class="flex items-center px-3 py-2 text-teal-100 rounded-lg hover:bg-teal-800 hover:text-white transition-colors text-sm {{ request()->routeIs('sso.sync.operations.*') ? 'bg-teal-800 text-white' : '' }}"
-                           title="Operasi Sinkronisasi">
-                            <i class="fas fa-list-check w-4 mr-2"></i>
-                            <span class="sidebar-text">Operasi</span>
-                        </a>
                         @endif
                     </div>
                 </div>

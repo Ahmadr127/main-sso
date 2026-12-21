@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\SsoClientSetting;
 use App\Models\SyncConflict;
-use App\Models\SyncOperation;
-use App\Models\User;
 use App\Services\Sync\SsoClientSettingService;
 use App\Services\Sync\UserSyncService;
 use Illuminate\Http\Request;
@@ -116,34 +114,5 @@ class SsoSyncController extends Controller
 
         return redirect()->route('sso.sync.conflicts.show', $conflict)
             ->with('success', "Konflik #{$conflict->id} diselesaikan ({$label}).");
-    }
-
-    public function operations(Request $request)
-    {
-        $query = SyncOperation::query();
-
-        if ($request->filled('client_id')) {
-            $query->where('client_id', $request->client_id);
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('operation')) {
-            $query->where('operation', $request->operation);
-        }
-
-        $operations = $query->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate(25)
-            ->withQueryString();
-
-        $clients = Client::orderBy('name')->get();
-        $userIdMap = User::withTrashed()
-            ->whereIn('id', $operations->pluck('user_id')->filter()->unique()->values())
-            ->get()
-            ->keyBy('id');
-
-        return view('sso.sync.operations.index', compact('operations', 'clients', 'userIdMap'));
     }
 }

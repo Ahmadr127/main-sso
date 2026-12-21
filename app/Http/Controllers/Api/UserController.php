@@ -25,6 +25,7 @@ class UserController extends Controller
                 'nik' => $user->nik,
                 'username' => $user->username,
                 'email' => $user->email,
+                'password' => $user->password,
                 'role' => $user->role?->only(['id', 'name', 'display_name']),
                 'organization_unit' => $user->organizationUnit
                     ? [
