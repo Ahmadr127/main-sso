@@ -181,4 +181,65 @@ class SsoSyncController extends Controller
             'per_page' => $request->input('per_page', 20),
         ])->with('success', $message);
     }
+
+    /**
+     * Selesaikan SEMUA konflik terbuka (opsional: per client) dengan satu pilihan.
+     * Menghindari admin harus mencentang manual lintas halaman.
+     */
+    public function resolveAllConflicts(Request $request)
+    {
+        $data = $request->validate([
+            'resolution' => ['required', 'in:use_server,use_client'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'client_id' => ['nullable', 'string', 'max:36'],
+        ]);
+
+        $resolution = $data['resolution'];
+        $note = $data['note'] ?? null;
+
+        $query = SyncConflict::where('status', SyncConflict::STATUS_OPEN);
+        if (! empty($data['client_id'])) {
+            $query->where('client_id', $data['client_id']);
+        }
+
+        $resolved = 0;
+        $failed = 0;
+
+        // Proses per baris agar tiap resolusi tetap tervalidasi (identitas unik, dsb).
+        foreach ($query->orderBy('id')->pluck('id') as $id) {
+            $conflict = SyncConflict::find($id);
+
+            if (! $conflict || ! $conflict->isOpen()) {
+                continue;
+            }
+
+            try {
+                $this->sync->resolveConflict($conflict, $resolution, $request->user(), $note);
+                $resolved++;
+            } catch (ValidationException $e) {
+                $failed++;
+                Log::warning('Resolve-all konflik divalidasi gagal', [
+                    'conflict_id' => $id,
+                    'errors' => $e->errors(),
+                ]);
+            } catch (\Throwable $e) {
+                $failed++;
+                Log::error('Resolve-all konflik gagal', [
+                    'conflict_id' => $id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $label = $resolution === 'use_server' ? 'Gunakan Data SSO' : 'Gunakan Data Client';
+        $message = "{$resolved} konflik diselesaikan ({$label}).";
+        if ($failed > 0) {
+            $message .= " {$failed} gagal — periksa log aplikasi.";
+        }
+
+        return redirect()->route('sso.sync.conflicts.index', [
+            'status' => $request->input('status', SyncConflict::STATUS_OPEN),
+            'client_id' => $request->input('client_id'),
+        ])->with('success', $message);
+    }
 }

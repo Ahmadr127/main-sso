@@ -6,6 +6,7 @@ use App\Models\OrganizationUnit;
 use App\Models\Role;
 use App\Models\SsoClientSetting;
 use App\Models\SyncConflict;
+use App\Models\SyncUserState;
 use App\Models\User;
 use App\Services\Audit\AuditContext;
 use App\Services\Audit\AuditLogger;
@@ -19,7 +20,23 @@ use Laravel\Passport\Client;
 
 class UserSyncService
 {
-    public const SYNC_FIELDS = ['name', 'nik', 'username', 'email', 'password', 'role', 'organization_unit'];
+    /**
+     * Field yang boleh dipertukarkan lewat Sync API.
+     *
+     * `role` SENGAJA TIDAK disinkronkan: role ditentukan lokal oleh masing-masing
+     * client (RBAC tiap aplikasi berbeda), bukan oleh SSO.
+     *
+     * `password` ikut disinkronkan agar kredensial lokal client (yang dipakai
+     * untuk login langsung) sama dengan SSO. Hash bcrypt dibandingkan apa adanya,
+     * jadi sisi yang tidak berubah tidak menghasilkan konflik.
+     */
+    public const SYNC_FIELDS = ['name', 'nik', 'username', 'email', 'password', 'organization_unit'];
+
+    /**
+     * Field lama yang mungkin masih dikirim client versi sebelumnya.
+     * Diabaikan diam-diam (bukan 422) supaya rollout bertahap aman.
+     */
+    public const IGNORED_FIELDS = ['role'];
 
     public const HISTORY_EVENTS = [
         'user.created',
@@ -52,10 +69,7 @@ class UserSyncService
             'username' => $user->username,
             'email' => $user->email,
             'password' => $user->password,
-            'role' => $user->role ? [
-                'name' => $user->role->name,
-                'display_name' => $user->role->display_name,
-            ] : null,
+            // `role` tidak ikut dikirim: role dikelola lokal oleh tiap client.
             'organization_unit' => $user->organizationUnit ? [
                 'id' => $user->organizationUnit->id,
                 'code' => $user->organizationUnit->code,
@@ -69,7 +83,7 @@ class UserSyncService
     }
 
     /**
-     * Nilai field tersinkron dalam bentuk kanonik (role slug, kode unit).
+     * Nilai field tersinkron dalam bentuk kanonik (kode unit).
      */
     public function canonicalServerValues(User $user): array
     {
@@ -81,7 +95,7 @@ class UserSyncService
             'username' => $user->username,
             'email' => $user->email,
             'password' => $user->password,
-            'role' => $user->role?->name,
+            // `role` tidak termasuk nilai tersinkron (dikelola lokal oleh client).
             'organization_unit' => $user->organizationUnit?->code,
         ];
     }
@@ -89,15 +103,6 @@ class UserSyncService
     protected function canonicalClientValue(string $field, mixed $value): mixed
     {
         if ($field === 'nik') {
-            if ($value === null) {
-                return null;
-            }
-            $value = trim((string) $value);
-
-            return $value === '' ? null : $value;
-        }
-
-        if ($field === 'role') {
             if ($value === null) {
                 return null;
             }
@@ -308,7 +313,13 @@ class UserSyncService
             }
 
             $data = $operation['data'] ?? [];
-            $this->assertAllowedKeys($data, self::SYNC_FIELDS, 'data');
+            $this->assertAllowedKeys($data, [...self::SYNC_FIELDS, ...self::IGNORED_FIELDS], 'data');
+
+            // Field yang tidak lagi disinkronkan (mis. `role`) dibuang sebelum
+            // diproses supaya tidak ada jalur penulisan tersisa.
+            foreach (self::IGNORED_FIELDS as $ignored) {
+                unset($data[$ignored]);
+            }
 
             $deleted = (bool) ($operation['deleted'] ?? false);
 
@@ -319,7 +330,6 @@ class UserSyncService
                     'username' => ['required', 'string', 'max:255'],
                     'email' => ['required', 'email', 'max:255'],
                     'password' => ['nullable', 'string'],
-                    'role' => ['nullable', 'string', 'max:255'],
                     'organization_unit' => ['nullable', 'string', 'max:255'],
                 ]);
 
@@ -336,7 +346,7 @@ class UserSyncService
                 }
 
                 if (! $user) {
-                    return $this->reconcileCreate($settings, $data, $index);
+                    return $this->reconcileCreate($client, $settings, $data, $index);
                 }
 
                 return $this->reconcileUpdate($client, $settings, $user, $operation, $data, $index);
@@ -380,7 +390,7 @@ class UserSyncService
         return null;
     }
 
-    protected function reconcileCreate(SsoClientSetting $settings, array $data, int $index): array
+    protected function reconcileCreate(Client $client, SsoClientSetting $settings, array $data, int $index): array
     {
         if (! $settings->can_create_users) {
             return $this->reconcileForbidden($index, 'create');
@@ -406,13 +416,20 @@ class UserSyncService
             }
         }
 
-        $role = array_key_exists('role', $data) && $data['role'] !== null && trim((string) $data['role']) !== ''
-            ? $this->resolveRole($data['role'])
-            : Role::where('name', 'user')->first();
+        // Role TIDAK diambil dari client: user baru selalu memakai role default SSO.
+        // Role tiap aplikasi client dikelola lokal oleh aplikasi tersebut.
+        $role = Role::where('name', 'user')->first();
 
-        $unit = array_key_exists('organization_unit', $data) && $data['organization_unit'] !== null && trim((string) $data['organization_unit']) !== ''
-            ? $this->resolveOrganizationUnit($data['organization_unit'])
-            : null;
+        // Unit organisasi bisa berbeda granularitas antar sistem (PUM 61 unit, SSO 14).
+        // Unit yang tidak dikenal SSO TIDAK boleh menggagalkan pembuatan user:
+        // user tetap dibuat tanpa unit dan hasilnya membawa `warnings`.
+        $unitInput = $data['organization_unit'] ?? null;
+        $unit = $this->matchOrganizationUnit($unitInput);
+        $warnings = [];
+
+        if (is_string($unitInput) && trim($unitInput) !== '' && ! $unit) {
+            $warnings[] = "Unit organisasi '{$unitInput}' tidak dikenal di SSO; user dibuat tanpa unit.";
+        }
 
         $user = User::create([
             'name' => trim((string) $data['name']),
@@ -426,10 +443,14 @@ class UserSyncService
 
         $user->refresh();
 
-        return $this->reconcileResult($index, 'create', 'succeeded', [
+        // Client pembuat sudah memegang nilai ini: jadikan base untuk merge berikutnya.
+        $this->recordClientState($client, $user, $this->canonicalServerValues($user));
+
+        return $this->reconcileResult($index, 'create', 'succeeded', array_filter([
             'code' => 'created',
             'data' => $this->snapshot($user),
-        ]);
+            'warnings' => $warnings ?: null,
+        ]));
     }
 
     protected function reconcileUpdate(Client $client, SsoClientSetting $settings, User $user, array $operation, array $data, int $index): array
@@ -441,8 +462,26 @@ class UserSyncService
         $server = $this->canonicalServerValues($user);
         $changes = [];
 
-        foreach (array_diff(self::SYNC_FIELDS, ['role', 'organization_unit']) as $field) {
-            // Password hanya diproses bila dikirim eksplisit dan non-kosong (SSO = source of truth).
+        // First link: client belum pernah tertaut ke user SSO ini (sso_id & base_version
+        // kosong). Data lokal adalah data pra-sinkronisasi yang belum tentu setara.
+        // SSO = source of truth: jangan timpa data SSO, jangan buka konflik. Client
+        // langsung menautkan diri dan memakai snapshot server.
+        if (empty($operation['sso_id']) && ($operation['base_version'] ?? null) === null) {
+            $this->recordClientState($client, $user, $server);
+
+            return $this->reconcileResult($index, 'update', 'succeeded', [
+                'code' => 'linked',
+                'message' => 'User ditautkan ke SSO; data lokal mengikuti SSO.',
+                'data' => $this->snapshot($user),
+            ]);
+        }
+
+        // `organization_unit` sengaja TIDAK diikutkan pada update: granularitas unit
+        // berbeda antar sistem (SSO 14 unit, PUM 61 unit). Arah aman adalah
+        // SSO -> client (lihat snapshot/pull). Unit dari client hanya dipakai saat
+        // create bila kodenya dikenal SSO (lihat reconcileCreate).
+        foreach (array_diff(self::SYNC_FIELDS, ['organization_unit']) as $field) {
+            // Password hanya diproses bila dikirim eksplisit dan non-kosong.
             // Klien yang tidak mengirim password tidak boleh dianggap mengosongkan password.
             if ($field === 'password' && (! array_key_exists('password', $data) || $this->canonicalClientValue('password', $data['password'] ?? null) === null)) {
                 continue;
@@ -456,6 +495,11 @@ class UserSyncService
         }
 
         if ($changes === []) {
+            // Tidak ada perbedaan dengan server: client sudah sinkron.
+            // Konflik terbuka (bila ada) sengaja DIBIARKAN terbuka: keputusan
+            // "pakai data client / server" tetap milik admin SSO.
+            $this->recordClientState($client, $user, $server);
+
             return $this->reconcileResult($index, 'update', 'succeeded', [
                 'code' => 'unchanged',
                 'data' => $this->snapshot($user),
@@ -472,9 +516,19 @@ class UserSyncService
             ]);
         }
 
-        if ($user->trashed() || $baseVersion < $serverVersion) {
-            // Tanpa base per-field, versi yang sudah berbeda tidak dapat dibuktikan
-            // non-overlap. Konflik adalah pilihan aman; admin menentukan pemenangnya.
+        // Base per-field: nilai yang terakhir diketahui client (state per client).
+        $base = $this->clientStateValues($client, $user);
+
+        // 1) Konflik masih terbuka untuk (client, user) ini: JANGAN terapkan apa pun.
+        //    Perbarui isi konflik agar mencerminkan kondisi terbaru (tanpa menumpuk
+        //    baris baru), lalu kembalikan konflik yang sama.
+        $openConflict = SyncConflict::where('client_id', $client->id)
+            ->where('user_id', $user->id)
+            ->where('operation', 'update')
+            ->where('status', SyncConflict::STATUS_OPEN)
+            ->first();
+
+        if ($openConflict) {
             $conflict = $this->createConflict(
                 client: $client,
                 user: $user,
@@ -491,7 +545,90 @@ class UserSyncService
             return $this->reconcileConflictResult($index, 'update', $conflict);
         }
 
-        $this->applyFields($user, $changes);
+        // 2) Loop-breaker: data client yang persis sama sudah pernah diputuskan admin
+        //    dengan opsi "Gunakan Data SSO". Jangan buka konflik lagi; kembalikan
+        //    snapshot server agar client menariknya dan berhenti mengulang data basi.
+        if ($this->alreadyResolvedInFavorOfServer($client, $user, $changes)) {
+            return $this->reconcileResult($index, 'update', 'succeeded', [
+                'code' => 'unchanged',
+                'data' => $this->snapshot($user),
+            ]);
+        }
+
+        // 3) Three-way merge per field:
+        //    - server tidak berubah sejak base  -> perubahan client aman diterapkan
+        //    - client tidak berubah sejak base  -> pakai nilai server (tidak perlu konflik)
+        //    - keduanya berubah                 -> konflik
+        $mergeable = [];
+        $conflicting = [];
+        $conflictClientValues = [];
+        $conflictServerValues = [];
+        $conflictBaseValues = [];
+
+        foreach ($changes as $field => $rawValue) {
+            $incoming = $this->canonicalClientValue($field, $rawValue);
+            $serverValue = $server[$field] ?? null;
+
+            if ($user->trashed()) {
+                // Update pada user yang sudah dihapus di SSO selalu butuh keputusan admin.
+                $conflicting[] = $field;
+                $conflictClientValues[$field] = $rawValue;
+                $conflictServerValues[$field] = $serverValue;
+                continue;
+            }
+
+            if ($base === null || ! array_key_exists($field, $base)) {
+                // Tanpa base per-field: kalau versi client sudah sama dengan server,
+                // tidak ada perubahan bersamaan -> aman diterapkan.
+                if ($baseVersion >= $serverVersion) {
+                    $mergeable[$field] = $rawValue;
+                } else {
+                    $conflicting[] = $field;
+                    $conflictClientValues[$field] = $rawValue;
+                    $conflictServerValues[$field] = $serverValue;
+                }
+                continue;
+            }
+
+            $baseValue = $this->canonicalClientValue($field, $base[$field] ?? null);
+
+            if ($this->valuesEqual($serverValue, $baseValue)) {
+                // Server tidak berubah: perubahan client tidak bertabrakan.
+                $mergeable[$field] = $rawValue;
+            } elseif ($this->valuesEqual($incoming, $baseValue)) {
+                // Client tidak berubah: server yang menang, tidak ada konflik.
+                continue;
+            } else {
+                $conflicting[] = $field;
+                $conflictClientValues[$field] = $rawValue;
+                $conflictServerValues[$field] = $serverValue;
+                $conflictBaseValues[$field] = $baseValue;
+            }
+        }
+
+        if ($conflicting !== []) {
+            $conflict = $this->createConflict(
+                client: $client,
+                user: $user,
+                operation: 'update',
+                idempotencyKey: null,
+                baseVersion: $baseVersion,
+                serverVersion: $serverVersion,
+                conflictingFields: $conflicting,
+                baseValues: $conflictBaseValues !== [] ? $conflictBaseValues : null,
+                clientValues: $conflictClientValues,
+                serverValues: $conflictServerValues,
+            );
+
+            return $this->reconcileConflictResult($index, 'update', $conflict);
+        }
+
+        if ($mergeable !== []) {
+            $this->applyFields($user, $mergeable);
+            $user->refresh();
+        }
+
+        $this->recordClientState($client, $user, $this->canonicalServerValues($user));
 
         return $this->reconcileResult($index, 'update', 'succeeded', [
             'code' => 'updated',
@@ -620,6 +757,35 @@ class UserSyncService
         array $clientValues,
         array $serverValues,
     ): SyncConflict {
+        sort($conflictingFields);
+
+        // Dedupe: satu konflik terbuka per (client, user, operasi).
+        // Push berulang dari client yang sama tidak boleh menumpuk baris baru.
+        $existing = SyncConflict::where('client_id', $client->id)
+            ->where('user_id', $user->id)
+            ->where('operation', $operation)
+            ->where('status', SyncConflict::STATUS_OPEN)
+            ->first();
+
+        if ($existing) {
+            // Perbarui isi konflik agar mencerminkan kondisi terbaru, tanpa
+            // menambah baris. Nilai yang belum ada tidak ditimpa dengan null.
+            $existing->fill([
+                'base_version' => $baseVersion,
+                'server_version' => $serverVersion,
+                'conflicting_fields' => $conflictingFields,
+                'base_values' => $baseValues ?? $existing->base_values,
+                'client_values' => $clientValues,
+                'server_values' => $serverValues,
+            ]);
+
+            if ($existing->isDirty()) {
+                $existing->save();
+            }
+
+            return $existing;
+        }
+
         $conflict = SyncConflict::create([
             'client_id' => $client->id,
             'user_id' => $user->id,
@@ -659,6 +825,94 @@ class UserSyncService
         );
 
         return $conflict;
+    }
+
+    // ---------------------------------------------------------------------
+    // State per client (base three-way merge)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Apakah data client yang sama persis sudah pernah diputuskan admin dengan
+     * opsi "Gunakan Data SSO"? Jika ya, konflik tidak perlu dibuka ulang.
+     *
+     * @param  array<string, mixed>  $clientValues
+     */
+    protected function alreadyResolvedInFavorOfServer(Client $client, User $user, array $clientValues): bool
+    {
+        if ($clientValues === []) {
+            return false;
+        }
+
+        $resolved = SyncConflict::where('client_id', $client->id)
+            ->where('user_id', $user->id)
+            ->where('operation', 'update')
+            ->where('status', SyncConflict::STATUS_RESOLVED_SERVER)
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        foreach ($resolved as $conflict) {
+            $previous = $conflict->client_values ?? [];
+
+            if ($previous === []) {
+                continue;
+            }
+
+            $same = true;
+            foreach ($clientValues as $field => $value) {
+                if (! array_key_exists($field, $previous)) {
+                    $same = false;
+                    break;
+                }
+
+                if (! $this->valuesEqual(
+                    $this->canonicalClientValue($field, $value),
+                    $this->canonicalClientValue($field, $previous[$field]),
+                )) {
+                    $same = false;
+                    break;
+                }
+            }
+
+            if ($same) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Nilai field tersinkron yang terakhir diketahui client.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function clientStateValues(Client $client, User $user): ?array
+    {
+        $state = SyncUserState::where('client_id', $client->id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        $values = $state?->values;
+
+        return is_array($values) ? $values : null;
+    }
+
+    /**
+     * Catat nilai yang kini dipegang client setelah sinkronisasi sukses.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    protected function recordClientState(Client $client, User $user, array $values): void
+    {
+        SyncUserState::updateOrCreate(
+            ['client_id' => $client->id, 'user_id' => $user->id],
+            [
+                'sync_version' => (int) $user->sync_version,
+                'values' => $values,
+                'synced_at' => now(),
+            ],
+        );
     }
 
     // ---------------------------------------------------------------------
@@ -734,8 +988,13 @@ class UserSyncService
                 $newVersion = $conflict->server_version;
 
                 if ($resolution === 'use_server') {
-                    // Re-assert kondisi server: naikkan sync_version & updated_at agar client menarik snapshot.
-                    $user->forceFill(['sync_version' => ((int) $user->sync_version) + 1])->save();
+                    // Data server tidak berubah. Cukup pastikan versi server naik bila
+                    // perlu supaya client menarik snapshot, TAPI jangan naikkan bila
+                    // tidak ada perubahan: kenaikan versi memaksa client lain ikut
+                    // menarik ulang dan memicu gelombang konflik baru.
+                    if ((int) $user->sync_version <= (int) $conflict->server_version) {
+                        $user->forceFill(['sync_version' => (int) $user->sync_version + 1])->save();
+                    }
                     $newVersion = (int) $user->sync_version;
                     $user->load(['role', 'organizationUnit.type']);
                 } elseif ($conflict->operation === 'delete') {
@@ -793,6 +1052,27 @@ class UserSyncService
                     'resolved_at' => now(),
                 ]);
 
+                // Konflik lain yang masih terbuka untuk (client, user) yang sama
+                // adalah duplikat/versi basi dari masalah yang baru saja diputuskan:
+                // tutup sekaligus agar tidak muncul lagi di daftar terbuka.
+                if ($conflict->user_id) {
+                    SyncConflict::where('client_id', $conflict->client_id)
+                        ->where('user_id', $conflict->user_id)
+                        ->where('status', SyncConflict::STATUS_OPEN)
+                        ->where('id', '!=', $conflict->id)
+                        ->update([
+                            'status' => $newStatus,
+                            'resolution_note' => 'Ditutup otomatis mengikuti resolusi konflik #'.$conflict->id,
+                            'resolved_by' => $actor->id,
+                            'resolved_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                }
+
+                // Base client sengaja TIDAK diubah di sini: base harus mencerminkan
+                // data yang benar-benar dipegang client. Client akan menarik snapshot
+                // hasil resolusi, lalu push berikutnya tercatat sebagai base baru.
+
                 $this->audit->log(
                     event: 'sync.conflict.resolved',
                     category: 'sync',
@@ -847,7 +1127,9 @@ class UserSyncService
     // ---------------------------------------------------------------------
 
     /**
-     * Terapkan field tersinkron ke user (role & organization_unit di-resolve).
+     * Terapkan field tersinkron ke user (organization_unit di-resolve).
+     *
+     * `role` tidak pernah diterapkan di sini: role dikelola lokal oleh client.
      */
     public function applyFields(User $user, array $fields): bool
     {
@@ -874,13 +1156,13 @@ class UserSyncService
                         $attributes['password'] = $password;
                     }
                     break;
-                case 'role':
-                    $role = $this->resolveRole($value);
-                    $attributes['role_id'] = $role?->id;
-                    break;
                 case 'organization_unit':
-                    $unit = $this->resolveOrganizationUnit($value);
-                    $attributes['organization_unit_id'] = $unit?->id;
+                    // Toleran: unit yang tidak dikenal SSO tidak boleh menggagalkan
+                    // resolusi konflik; kolom unit dibiarkan seperti kondisi sekarang.
+                    $unit = $this->matchOrganizationUnit($value);
+                    if ($unit) {
+                        $attributes['organization_unit_id'] = $unit->id;
+                    }
                     break;
             }
         }
@@ -925,30 +1207,11 @@ class UserSyncService
         }
     }
 
-    protected function resolveRole(mixed $value): ?Role
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $value = trim((string) $value);
-
-        if ($value === '') {
-            return null;
-        }
-
-        $role = Role::where('name', $value)->orWhere('display_name', $value)->first();
-
-        if (! $role) {
-            throw new SyncException('validation_failed', 'Role tidak ditemukan.', 422, [
-                'errors' => ['role' => ["Role '{$value}' tidak ditemukan."]],
-            ]);
-        }
-
-        return $role;
-    }
-
-    protected function resolveOrganizationUnit(mixed $value): ?OrganizationUnit
+    /**
+     * Cari unit organisasi SSO berdasarkan kode atau nama. Mengembalikan null
+     * bila tidak dikenal (tidak melempar) — dipakai pada jalur create.
+     */
+    protected function matchOrganizationUnit(mixed $value): ?OrganizationUnit
     {
         if ($value === null) {
             return null;
@@ -962,18 +1225,9 @@ class UserSyncService
 
         $needle = strtoupper($value);
 
-        $unit = OrganizationUnit::whereRaw('UPPER(code) = ?', [$needle])->first()
+        return OrganizationUnit::whereRaw('UPPER(code) = ?', [$needle])->first()
             ?? OrganizationUnit::whereRaw('UPPER(name) = ?', [$needle])->first();
-
-        if (! $unit) {
-            throw new SyncException('validation_failed', 'Unit organisasi tidak ditemukan.', 422, [
-                'errors' => ['organization_unit' => ["Unit organisasi '{$value}' tidak ditemukan."]],
-            ]);
-        }
-
-        return $unit;
     }
-
 
     protected function assertAllowedKeys(array $payload, array $allowed, string $label): void
     {

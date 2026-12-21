@@ -128,10 +128,12 @@ class OrganizationUsersSeeder extends Seeder
             ['nik' => '99999002', 'name' => 'Admin System', 'username' => 'admin', 'email' => 'admin@azra.com', 'org_code' => 'IT', 'role' => $adminRole],
         ];
 
+        $importPassword = $this->importPassword();
+
         foreach ($usersData as $userData) {
             $orgCode = $userData['org_code'];
             $role = $userData['role'];
-            
+
             unset($userData['org_code'], $userData['role']);
 
             // Create or update user
@@ -141,31 +143,55 @@ class OrganizationUsersSeeder extends Seeder
                 ->first();
 
             if ($user) {
-                // Update existing user
+                // Update existing user TANPA menyentuh password: seeder harus idempotent
+                // dan tidak boleh mereset password user yang sudah dipakai.
                 $user->update([
                     'nik' => $userData['nik'],
                     'name' => $userData['name'],
                     'username' => $userData['username'],
                     'email' => $userData['email'],
-                    'password' => Hash::make(config('sso.import.default_password') ?: Str::random(32)),
                     'role_id' => $role->id,
                     'organization_unit_id' => $orgUnits[$orgCode]->id ?? null,
                 ]);
-            } else {
-                // Create new user
-                $user = User::create([
-                    'nik' => $userData['nik'],
-                    'name' => $userData['name'],
-                    'username' => $userData['username'],
-                    'email' => $userData['email'],
-                    'password' => Hash::make(config('sso.import.default_password') ?: Str::random(32)),
-                    'role_id' => $role->id,
-                    'organization_unit_id' => $orgUnits[$orgCode]->id ?? null,
-                ]);
+
+                $this->command->info("  ✓ User '{$user->name}' updated (password dipertahankan)");
+
+                continue;
             }
 
-            $this->command->info("  ✓ User '{$user->name}' created/updated");
+            // User baru: pakai SSO_IMPORT_PASSWORD bila diisi, bila tidak pakai password acak.
+            $plainPassword = $importPassword ?: Str::random(32);
+
+            $user = User::create([
+                'nik' => $userData['nik'],
+                'name' => $userData['name'],
+                'username' => $userData['username'],
+                'email' => $userData['email'],
+                'password' => Hash::make($plainPassword),
+                'role_id' => $role->id,
+                'organization_unit_id' => $orgUnits[$orgCode]->id ?? null,
+            ]);
+
+            $this->command->info("  ✓ User '{$user->name}' created");
+
+            // Password acak tidak pernah disimpan di mana pun, jadi tampilkan sekali
+            // agar akun admin tetap bisa dipakai login setelah seeding.
+            if (! $importPassword && $userData['username'] === 'admin') {
+                $this->command->warn("    ⚠ Password acak untuk 'admin': {$plainPassword}");
+                $this->command->warn('    Catat sekarang — password ini tidak dapat ditampilkan lagi.');
+                $this->command->warn('    Atau set SSO_IMPORT_PASSWORD di .env agar tidak acak.');
+            }
         }
+    }
+
+    /**
+     * Password default untuk user baru hasil seeding (null = acak per user).
+     */
+    private function importPassword(): ?string
+    {
+        $password = config('sso.import.default_password');
+
+        return is_string($password) && trim($password) !== '' ? trim($password) : null;
     }
 }
 

@@ -9,7 +9,7 @@
         'nik' => 'NIK',
         'username' => 'Username',
         'email' => 'Email',
-        'role' => 'Role',
+        'password' => 'Password (hash)',
         'organization_unit' => 'Unit Organisasi',
     ];
     $statusLabels = [
@@ -19,8 +19,12 @@
         'ignored' => ['Diabaikan', 'bg-gray-200 text-gray-700'],
     ];
     [$statusLabel, $statusClass] = $statusLabels[$conflict->status] ?? [$conflict->status, 'bg-gray-100 text-gray-700'];
-    $fmt = function ($value) {
+    $fmt = function ($value, $field = null) {
         if ($value === null || $value === '') return '—';
+        if ($field === 'password' && is_string($value)) {
+            // Hash kredensial tidak ditampilkan; cukup tandai ada/tidak.
+            return '•••••••• (hash bcrypt, '.strlen($value).' karakter)';
+        }
         if (is_array($value)) return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return (string) $value;
     };
@@ -110,9 +114,9 @@
                     @foreach($rows as $row)
                     <tr class="align-top">
                         <td class="px-4 py-3 font-medium text-gray-700">{{ $fieldLabels[$row['field']] ?? ucfirst(str_replace('_', ' ', $row['field'])) }}</td>
-                        <td class="px-4 py-3 text-gray-600 break-words">{{ $fmt($row['base']) }}</td>
-                        <td class="px-4 py-3 text-gray-900 font-semibold break-words">{{ $fmt($row['server']) }}</td>
-                        <td class="px-4 py-3 text-blue-800 break-words">{{ $fmt($row['client']) }}</td>
+                        <td class="px-4 py-3 text-gray-600 break-words">{{ $fmt($row['base'], $row['field']) }}</td>
+                        <td class="px-4 py-3 text-gray-900 font-semibold break-words">{{ $fmt($row['server'], $row['field']) }}</td>
+                        <td class="px-4 py-3 text-blue-800 break-words">{{ $fmt($row['client'], $row['field']) }}</td>
                         <td class="px-4 py-3">
                             @if($row['conflicting'])
                                 <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Bentrok</span>

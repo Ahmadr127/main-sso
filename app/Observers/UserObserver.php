@@ -60,11 +60,15 @@ class UserObserver
         $changedFields = [];
         $metadata = [];
 
+        // `role_id` tetap diaudit walau TIDAK tersinkron (tidak menaikkan sync_version):
+        // perubahan role adalah peristiwa keamanan yang wajib tercatat.
+        $audited = [...User::SYNCED_FIELDS, 'role_id'];
+
         foreach (array_keys($changes) as $field) {
             if ($field === 'password') {
                 $changedFields[] = 'password';
                 $metadata['password_changed'] = true;
-            } elseif (in_array($field, User::SYNCED_FIELDS, true)) {
+            } elseif (in_array($field, $audited, true)) {
                 $changedFields[] = $field;
 
                 if ($field === 'role_id') {

@@ -116,6 +116,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/clients/{client}', [SsoSyncController::class, 'updateClient'])->name('clients.update');
         Route::get('/conflicts', [SsoSyncController::class, 'conflicts'])->name('conflicts.index');
         Route::post('/conflicts/batch-resolve', [SsoSyncController::class, 'batchResolveConflicts'])->name('conflicts.batchResolve');
+        Route::post('/conflicts/resolve-all', [SsoSyncController::class, 'resolveAllConflicts'])->name('conflicts.resolveAll');
         Route::get('/conflicts/{conflict}', [SsoSyncController::class, 'showConflict'])->name('conflicts.show');
         Route::post('/conflicts/{conflict}/resolve', [SsoSyncController::class, 'resolveConflict'])->name('conflicts.resolve');
     });

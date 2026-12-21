@@ -18,6 +18,9 @@ class User extends Authenticatable implements OAuthenticatable
     /**
      * Field yang termasuk data tersinkron (perubahan field ini menaikkan sync_version).
      *
+     * `role_id` SENGAJA TIDAK termasuk: role dikelola lokal oleh masing-masing
+     * aplikasi client (RBAC tiap aplikasi berbeda), bukan disinkronkan dari SSO.
+     *
      * @var list<string>
      */
     public const SYNCED_FIELDS = [
@@ -26,7 +29,6 @@ class User extends Authenticatable implements OAuthenticatable
         'username',
         'email',
         'password',
-        'role_id',
         'organization_unit_id',
     ];
 
