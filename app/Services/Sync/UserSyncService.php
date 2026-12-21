@@ -441,7 +441,7 @@ class UserSyncService
         $server = $this->canonicalServerValues($user);
         $changes = [];
 
-        foreach (self::SYNC_FIELDS as $field) {
+        foreach (array_diff(self::SYNC_FIELDS, ['role', 'organization_unit']) as $field) {
             // Password hanya diproses bila dikirim eksplisit dan non-kosong (SSO = source of truth).
             // Klien yang tidak mengirim password tidak boleh dianggap mengosongkan password.
             if ($field === 'password' && (! array_key_exists('password', $data) || $this->canonicalClientValue('password', $data['password'] ?? null) === null)) {
