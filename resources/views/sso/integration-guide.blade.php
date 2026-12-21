@@ -367,6 +367,53 @@ php artisan sso:sync
                         <li><strong>Soft delete / restore</strong>: sync membawa status deleted; pakai <code>withTrashed()</code> saat mencocokkan user.</li>
                         <li><strong>Keamanan</strong>: endpoint <code>/api/user</code> SSO mengembalikan field sinkronisasi (termasuk password hash) untuk klien tepercaya; lindungi dengan HTTPS + izin client yang ketat di production.</li>
                     </ul>
+
+                    <div class="mt-4 border border-amber-200 bg-amber-50 rounded-lg p-4 text-sm text-amber-900 space-y-2">
+                        <p class="font-semibold"><i class="fas fa-user-slash mr-1"></i> User yang pernah dihapus dibuat ulang → &ldquo;username has already been taken&rdquo;</p>
+                        <p>
+                            Bila admin membuat ulang user yang sebelumnya dihapus (soft delete), validasi
+                            <code>unique:users</code> tetap menghitung baris yang ter-soft-delete, sehingga muncul error
+                            <strong>&ldquo;username/email/nik has already been taken&rdquo;</strong> — padahal user tersebut
+                            sudah tidak tampil di daftar. Jangan akali dengan mengganti username (mis. menambah akhiran):
+                            identitas user di SSO/riwayat akan terbelah menjadi dua akun.
+                        </p>
+                        <p>
+                            <strong>Pola yang benar (sudah diterapkan di main-sso, agenda-rapat-rs, pum, dan supplychain):</strong>
+                            sebelum validasi <code>unique</code>, cari user terhapus yang cocok berdasarkan
+                            <code>username</code> &rarr; <code>email</code> &rarr; <code>nik</code>. Bila ditemukan, validasi
+                            <code>unique</code> mengabaikan (`<code>Rule::unique(...)-&gt;ignore($trashedUser-&gt;id)</code>`), lalu
+                            akun lama di-<code>restore()</code> dan diperbarui dengan data dari form — ID user, riwayat, dan
+                            <code>sso_id</code> tetap, tidak terbentuk akun duplikat.
+                        </p>
+                        <pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>// Contoh di UserController@store (main-sso)
+$trashedUser = null;
+if ($request->filled('username')) {
+    $trashedUser = User::onlyTrashed()-&gt;where('username', $request-&gt;username)-&gt;first();
+}
+if (! $trashedUser &amp;&amp; $request-&gt;filled('email')) {
+    $trashedUser = User::onlyTrashed()-&gt;where('email', $request-&gt;email)-&gt;first();
+}
+if (! $trashedUser &amp;&amp; $request-&gt;filled('nik')) {
+    $trashedUser = User::onlyTrashed()-&gt;where('nik', $request-&gt;nik)-&gt;first();
+}
+
+$validator = Validator::make($request-&gt;all(), [
+    'username' =&gt; ['required', 'string', 'max:255',
+        Rule::unique('users', 'username')-&gt;ignore($trashedUser?-&gt;id)],
+    // email &amp; nik: pola sama
+]);
+
+if ($trashedUser) {
+    $trashedUser-&gt;restore();
+    $trashedUser-&gt;update($data); // data form terbaru; sync_version ikut naik via observer
+    // pesan: "User yang sebelumnya dihapus telah dipulihkan dan diperbarui!"
+}</code></pre>
+                        <ul class="list-disc ml-5 space-y-1 text-xs">
+                            <li>Di <strong>agenda-rapat-rs</strong>, pencocokan hanya memakai username/email (belum ada kolom nik), dan relasi employee ikut ditautkan ulang ke user hasil restore.</li>
+                            <li><strong>Import Excel di main-sso</strong> sengaja tetap menolak baris dengan NIK milik user terhapus (&ldquo;NIK terdaftar pada user yang sudah dihapus&rdquo;) agar admin memeriksa barisnya secara sadar — tidak diubah oleh pola ini.</li>
+                            <li>Di <strong>Sync API</strong>, identitas yang bentrok dengan user terhapus dijawab <code>identity_exists</code> beserta <code>existing_sso_id</code> — client harus menautkan ke akun lama tersebut, bukan membuat akun baru.</li>
+                        </ul>
+                    </div>
                 </div>
             </div>
 

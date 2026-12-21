@@ -45,6 +45,14 @@
                     @endforeach
                 </select>
             </div>
+            <div class="w-40">
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Per Halaman</label>
+                <select name="per_page" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                    @foreach([10, 20, 25, 50, 100] as $pp)
+                        <option value="{{ $pp }}" @selected($perPage === $pp)>{{ $pp }}</option>
+                    @endforeach
+                </select>
+            </div>
             <button type="submit" class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg">
                 <i class="fas fa-filter mr-2"></i> Filter
             </button>
@@ -57,10 +65,43 @@
                 <p>Tidak ada konflik sinkronisasi untuk filter ini.</p>
             </div>
         @else
+        <form id="batch-form" method="POST" action="{{ route('sso.sync.conflicts.batchResolve') }}">
+            @csrf
+            <input type="hidden" name="status" value="{{ $selectedStatus }}">
+            <input type="hidden" name="client_id" value="{{ request('client_id') }}">
+            <input type="hidden" name="per_page" value="{{ $perPage }}">
+
+            <div class="px-4 py-3 border-b border-gray-200 bg-teal-50 flex flex-wrap items-end gap-3">
+                <div class="text-sm text-teal-900 font-semibold">
+                    <i class="fas fa-check-double mr-1"></i> Aksi Massal
+                    <span id="batch-count" class="ml-2 inline-flex px-2 py-0.5 rounded-full bg-teal-600 text-white text-xs font-bold">0 terpilih</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Resolusi</label>
+                    <select id="batch-resolution" name="resolution" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                        <option value="use_server">Gunakan Data SSO (server)</option>
+                        <option value="use_client">Gunakan Data Client</option>
+                    </select>
+                </div>
+                <div class="flex-1 min-w-52">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Catatan (opsional)</label>
+                    <input type="text" name="note" maxlength="500" placeholder="Catatan penyelesaian massal..."
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                </div>
+                <button type="submit" id="batch-submit" disabled
+                        class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-check mr-2"></i> Selesaikan Terpilih
+                </button>
+                <div class="text-xs text-gray-500">Hanya konflik berstatus <strong>Terbuka</strong> yang bisa dipilih massal.</div>
+            </div>
+
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
+                        <th class="px-4 py-3 text-left">
+                            <input type="checkbox" id="select-all" class="w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500" title="Pilih semua konflik terbuka di halaman ini">
+                        </th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Waktu</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Client</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">User</th>
@@ -74,6 +115,11 @@
                     @foreach($conflicts as $conflict)
                     @php [$label, $cls] = $statusLabels[$conflict->status] ?? [$conflict->status, 'bg-gray-100 text-gray-700']; @endphp
                     <tr class="hover:bg-gray-50 align-top">
+                        <td class="px-4 py-3">
+                            <input type="checkbox" name="ids[]" value="{{ $conflict->id }}" class="conflict-checkbox w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500"
+                                   @checked(old('ids') && in_array($conflict->id, old('ids', []))) @disabled(! $conflict->isOpen())
+                                   title="{{ $conflict->isOpen() ? 'Pilih untuk aksi massal' : 'Sudah diselesaikan' }}">
+                        </td>
                         <td class="px-4 py-3 text-gray-600 whitespace-nowrap">
                             <div>{{ $conflict->created_at?->format('d/m/Y') }}</div>
                             <div class="text-xs text-gray-400">{{ $conflict->created_at?->format('H:i') }}</div>
@@ -109,10 +155,64 @@
                 </tbody>
             </table>
         </div>
-        @if($conflicts->hasPages())
-        <div class="px-6 py-3 border-t border-gray-200">{{ $conflicts->links() }}</div>
-        @endif
+        </form>
+        <div class="px-6 py-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-gray-500">
+                Menampilkan <strong>{{ $conflicts->firstItem() ?? 0 }}–{{ $conflicts->lastItem() ?? 0 }}</strong>
+                dari <strong>{{ $conflicts->total() }}</strong> data · per halaman
+                <form method="GET" action="{{ route('sso.sync.conflicts.index') }}" class="inline-flex items-center gap-1 ml-1">
+                    <input type="hidden" name="status" value="{{ $selectedStatus }}">
+                    <input type="hidden" name="client_id" value="{{ request('client_id') }}">
+                    <select name="per_page" onchange="this.form.submit()" class="px-2 py-1 border border-gray-300 rounded-md text-xs bg-white">
+                        @foreach([10, 20, 25, 50, 100] as $pp)
+                            <option value="{{ $pp }}" @selected($perPage === $pp)>{{ $pp }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+            @if($conflicts->hasPages())
+                <div>{{ $conflicts->links() }}</div>
+            @endif
+        </div>
         @endif
     </div>
 </div>
+
+<script>
+(function () {
+    var selectAll = document.getElementById('select-all');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.conflict-checkbox:not(:disabled)'));
+    var countEl = document.getElementById('batch-count');
+    var submitBtn = document.getElementById('batch-submit');
+    var resolutionEl = document.getElementById('batch-resolution');
+    var form = document.getElementById('batch-form');
+
+    if (!selectAll || !form) return;
+
+    function refresh() {
+        var checked = boxes.filter(function (b) { return b.checked; });
+        countEl.textContent = checked.length + ' terpilih';
+        submitBtn.disabled = checked.length === 0;
+        selectAll.checked = boxes.length > 0 && checked.length === boxes.length;
+        selectAll.indeterminate = checked.length > 0 && checked.length < boxes.length;
+    }
+
+    selectAll.addEventListener('change', function () {
+        boxes.forEach(function (b) { b.checked = selectAll.checked; });
+        refresh();
+    });
+
+    boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+
+    form.addEventListener('submit', function (e) {
+        var n = boxes.filter(function (b) { return b.checked; }).length;
+        var label = resolutionEl.options[resolutionEl.selectedIndex].text;
+        if (!confirm('Selesaikan ' + n + ' konflik terpilih dengan pilihan "' + label + '"? Tindakan ini tidak dapat dibatalkan.')) {
+            e.preventDefault();
+        }
+    });
+
+    refresh();
+})();
+</script>
 @endsection

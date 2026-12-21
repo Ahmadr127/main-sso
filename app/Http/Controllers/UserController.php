@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -57,11 +58,25 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        // User yang pernah dihapus (soft delete) tidak boleh gagal validasi
+        // "username/email/nik has already been taken" saat dibuat ulang:
+        // akun lama tersebut dipulihkan (restore) dan datanya diperbarui dari form.
+        $trashedUser = null;
+        if ($request->filled('username')) {
+            $trashedUser = User::onlyTrashed()->where('username', $request->username)->first();
+        }
+        if (! $trashedUser && $request->filled('email')) {
+            $trashedUser = User::onlyTrashed()->where('email', $request->email)->first();
+        }
+        if (! $trashedUser && $request->filled('nik')) {
+            $trashedUser = User::onlyTrashed()->where('nik', $request->nik)->first();
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'nik' => 'nullable|string|max:50|unique:users',
-            'username' => 'required|string|max:255|unique:users',
-            'email' => 'required|string|email|max:255|unique:users',
+            'nik' => ['nullable', 'string', 'max:50', Rule::unique('users', 'nik')->ignore($trashedUser?->id)],
+            'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($trashedUser?->id)],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($trashedUser?->id)],
             'password' => 'required|string|confirmed',
             'role_id' => 'required|exists:roles,id',
         ]);
@@ -70,14 +85,23 @@ class UserController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        User::create([
+        $data = [
             'name' => $request->name,
             'nik' => $request->nik,
             'username' => $request->username,
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'role_id' => $request->role_id,
-        ]);
+        ];
+
+        if ($trashedUser) {
+            $trashedUser->restore();
+            $trashedUser->update($data);
+
+            return redirect()->route('users.index')->with('success', 'User yang sebelumnya dihapus telah dipulihkan dan diperbarui!');
+        }
+
+        User::create($data);
 
         return redirect()->route('users.index')->with('success', 'User berhasil dibuat!');
     }

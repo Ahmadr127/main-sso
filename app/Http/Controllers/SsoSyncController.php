@@ -7,6 +7,7 @@ use App\Models\SyncConflict;
 use App\Services\Sync\SsoClientSettingService;
 use App\Services\Sync\UserSyncService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passport\Client;
 
@@ -72,15 +73,18 @@ class SsoSyncController extends Controller
             $query->where('client_id', $request->client_id);
         }
 
+        $perPage = (int) $request->query('per_page', 20);
+        $perPage = in_array($perPage, [10, 20, 25, 50, 100], true) ? $perPage : 20;
+
         $conflicts = $query->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         $clients = Client::orderBy('name')->get();
         $openCount = SyncConflict::where('status', SyncConflict::STATUS_OPEN)->count();
         $selectedStatus = $status;
 
-        return view('sso.sync.conflicts.index', compact('conflicts', 'clients', 'openCount', 'selectedStatus'));
+        return view('sso.sync.conflicts.index', compact('conflicts', 'clients', 'openCount', 'selectedStatus', 'perPage'));
     }
 
     public function showConflict(SyncConflict $conflict)
@@ -114,5 +118,67 @@ class SsoSyncController extends Controller
 
         return redirect()->route('sso.sync.conflicts.show', $conflict)
             ->with('success', "Konflik #{$conflict->id} diselesaikan ({$label}).");
+    }
+
+    public function batchResolveConflicts(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'min:1'],
+            'resolution' => ['required', 'in:use_server,use_client'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $data['ids'])));
+        $resolution = $data['resolution'];
+        $note = $data['note'] ?? null;
+
+        $conflicts = SyncConflict::whereIn('id', $ids)->get()->keyBy('id');
+
+        $resolved = 0;
+        $skipped = 0;
+        $failed = 0;
+
+        foreach ($ids as $id) {
+            $conflict = $conflicts->get($id);
+
+            // Hanya konflik terbuka yang boleh diselesaikan massal.
+            if (! $conflict || ! $conflict->isOpen()) {
+                $skipped++;
+                continue;
+            }
+
+            try {
+                $this->sync->resolveConflict($conflict, $resolution, $request->user(), $note);
+                $resolved++;
+            } catch (ValidationException $e) {
+                $failed++;
+                Log::warning('Batch resolve konflik divalidasi gagal', [
+                    'conflict_id' => $id,
+                    'errors' => $e->errors(),
+                ]);
+            } catch (\Throwable $e) {
+                $failed++;
+                Log::error('Batch resolve konflik gagal', [
+                    'conflict_id' => $id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $label = $resolution === 'use_server' ? 'Gunakan Data SSO' : 'Gunakan Data Client';
+        $message = "{$resolved} konflik diselesaikan ({$label}).";
+        if ($skipped > 0) {
+            $message .= " {$skipped} dilewati (sudah selesai / tidak ditemukan).";
+        }
+        if ($failed > 0) {
+            $message .= " {$failed} gagal — periksa log aplikasi.";
+        }
+
+        return redirect()->route('sso.sync.conflicts.index', [
+            'status' => $request->input('status', SyncConflict::STATUS_OPEN),
+            'client_id' => $request->input('client_id'),
+            'per_page' => $request->input('per_page', 20),
+        ])->with('success', $message);
     }
 }
