@@ -295,11 +295,9 @@ class UserSyncService
     }
 
     /**
-     * Catat ringkasan reconcile ke audit log bila ada aktivitas nyata.
-     *
-     * Reconcile yang hanya berisi push `unchanged`/`noop` dan pull kosong tidak
-     * dicatat supaya audit log tidak dibanjiri heartbeat scheduler tiap menit.
-     * Push yang mengubah user tetap tercatat terpisah lewat UserObserver.
+     * Catat ringkasan setiap pemanggilan reconcile ke audit log, termasuk yang
+     * tidak mengubah data, agar aktivitas scheduler tiap client terlihat di SSO.
+     * Perubahan user tetap tercatat terpisah lewat UserObserver.
      *
      * @param  array<int, array<string, mixed>>  $results
      * @param  array{data?: array<int, mixed>, meta?: array<string, mixed>}  $page
@@ -307,7 +305,6 @@ class UserSyncService
     protected function auditReconcile(Client $client, int $pushCount, array $results, array $page, float $startedAt): void
     {
         $summary = [];
-        $meaningful = false;
 
         foreach ($results as $result) {
             $status = (string) ($result['status'] ?? 'unknown');
@@ -316,21 +313,9 @@ class UserSyncService
                 : $status;
 
             $summary[$code] = ($summary[$code] ?? 0) + 1;
-
-            if (! in_array($code, ['unchanged', 'noop'], true)) {
-                $meaningful = true;
-            }
         }
 
         $pullCount = count($page['data'] ?? []);
-
-        if ($pullCount > 0) {
-            $meaningful = true;
-        }
-
-        if (! $meaningful) {
-            return;
-        }
 
         $summaryParts = [];
 
@@ -338,12 +323,12 @@ class UserSyncService
             $summaryParts[] = "{$code} {$count}";
         }
 
-        $pushSummary = $summaryParts === [] ? '0' : implode(', ', $summaryParts);
+        $pushSummary = $summaryParts === [] ? '' : ' ('.implode(', ', $summaryParts).')';
 
         $this->audit->log(
             event: 'sync.reconciled',
             category: 'sync',
-            description: "Sinkronisasi client {$client->name}: push {$pushCount} ({$pushSummary}), tarik {$pullCount} user",
+            description: "Sinkronisasi client {$client->name}: push {$pushCount}{$pushSummary}, tarik {$pullCount} user",
             metadata: [
                 'client_id' => $client->id,
                 'push_count' => $pushCount,

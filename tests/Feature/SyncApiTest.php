@@ -923,8 +923,8 @@ class SyncApiTest extends TestCase
         $this->json('GET', '/api/user', [], ['Accept' => 'application/json'])->assertStatus(401);
     }
 
-    // (i) Reconcile: audit ringkasan hanya saat ada aktivitas nyata
-    public function test_reconcile_audits_only_when_there_is_activity(): void
+    // (i) Reconcile: setiap panggilan (termasuk scheduler) tercatat di audit log
+    public function test_reconcile_audits_every_call_with_summary(): void
     {
         [$client, $secret] = $this->createSyncClient('Client Reconcile');
         $token = $this->issueTokenString($client, $secret);
@@ -973,19 +973,22 @@ class SyncApiTest extends TestCase
         $this->assertSame(['updated' => 1], $log->metadata['results'] ?? null);
         $this->assertStringContainsString('Client Reconcile', $log->description);
 
-        // Push sama persis (unchanged) + pull kosong -> tidak menambah audit log.
+        // Push sama persis (unchanged) + pull kosong tetap tercatat sebagai heartbeat.
         $user->refresh();
         $pushPayload['push'][0]['base_version'] = (int) $user->sync_version;
         $second = $this->syncCall('POST', '/api/sync/reconcile', $token, $pushPayload);
         $second->assertOk()
             ->assertJsonPath('results.0.status', 'succeeded')
             ->assertJsonPath('results.0.code', 'unchanged');
-        $this->assertSame(1, AuditLog::where('event', 'sync.reconciled')->count());
+        $this->assertSame(2, AuditLog::where('event', 'sync.reconciled')->count());
+        $heartbeat = AuditLog::where('event', 'sync.reconciled')->latest('id')->firstOrFail();
+        $this->assertSame(['unchanged' => 1], $heartbeat->metadata['results'] ?? null);
+        $this->assertSame(0, $heartbeat->metadata['pull_count'] ?? null);
 
-        // Pull mengembalikan data -> tercatat sebagai aktivitas walau push kosong.
+        // Pull mengembalikan data -> ringkasan mencatat jumlah user yang ditarik.
         $this->syncCall('POST', '/api/sync/reconcile', $token, ['push' => []])
             ->assertOk();
-        $this->assertSame(2, AuditLog::where('event', 'sync.reconciled')->count());
+        $this->assertSame(3, AuditLog::where('event', 'sync.reconciled')->count());
         $pullLog = AuditLog::where('event', 'sync.reconciled')->latest('id')->firstOrFail();
         $this->assertGreaterThan(0, $pullLog->metadata['pull_count'] ?? 0);
         $this->assertSame(0, $pullLog->metadata['push_count'] ?? null);
