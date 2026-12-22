@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AuditLogTest extends TestCase
@@ -228,6 +229,30 @@ class AuditLogTest extends TestCase
         $show->assertSee($log->description);
 
         $this->actingAs($admin)->get('/audit-logs/999999')->assertNotFound();
+    }
+
+    public function test_audit_log_default_date_filter_is_current_month(): void
+    {
+        $admin = $this->adminWithAllPermissions();
+
+        $old = app(AuditLogger::class)->log('test.old', 'test', 'Log bulan lalu');
+        DB::table('audit_logs')->where('id', $old->id)->update([
+            'created_at' => now()->subMonthNoOverflow()->startOfMonth(),
+        ]);
+
+        $response = $this->actingAs($admin)->get('/audit-logs');
+        $response->assertOk();
+        $response->assertSee('value="'.now()->startOfMonth()->toDateString().'"', false);
+        $response->assertSee('value="'.now()->endOfMonth()->toDateString().'"', false);
+
+        $logs = $response->viewData('logs');
+        $this->assertTrue($logs->total() > 0);
+        $this->assertFalse($logs->getCollection()->contains('id', $old->id));
+
+        // Parameter tanggal dikosongkan -> semua periode ditampilkan.
+        $all = $this->actingAs($admin)->get('/audit-logs?date_from=&date_to=');
+        $all->assertOk();
+        $this->assertTrue($all->viewData('logs')->getCollection()->contains('id', $old->id));
     }
 
     public function test_audit_log_filter_by_subject_actor_and_search(): void

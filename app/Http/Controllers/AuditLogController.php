@@ -12,6 +12,15 @@ class AuditLogController extends Controller
     {
         $query = AuditLog::query();
 
+        // Default filter tanggal: periode bulan ini. Bila user sudah mengirim
+        // parameter tanggal (termasuk dikosongkan), hormati pilihan user.
+        if (! $request->has('date_from') && ! $request->has('date_to')) {
+            $request->merge([
+                'date_from' => now()->startOfMonth()->toDateString(),
+                'date_to' => now()->endOfMonth()->toDateString(),
+            ]);
+        }
+
         if ($request->filled('q')) {
             $q = trim((string) $request->q);
             $like = '%'.strtolower($q).'%';
