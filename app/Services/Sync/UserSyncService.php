@@ -237,7 +237,8 @@ class UserSyncService
         }
 
         try {
-            $u = Carbon::parse($data['u']);
+            // TEMP-REVERT-CHECK
+            $u = Carbon::parse((string) $data['u'])->utc();
         } catch (\Throwable) {
             throw new SyncException('validation_failed', 'Cursor tidak valid.', 422, [
                 'errors' => ['cursor' => ['Cursor tidak valid.']],
@@ -245,7 +246,7 @@ class UserSyncService
         }
 
         return [
-            'u' => $u->utc(),
+            'u' => $u,
             'id' => (int) $data['id'],
             'more' => (bool) ($data['more'] ?? false),
         ];
