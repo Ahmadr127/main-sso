@@ -268,6 +268,7 @@ class UserSyncService
         }
 
         $operations = $payload['push'] ?? [];
+        $startedAt = microtime(true);
 
         $results = $this->context->run(AuditLogger::actorFromClient($client), function () use ($client, $settings, $operations) {
             $results = [];
@@ -284,11 +285,76 @@ class UserSyncService
             isset($payload['limit']) ? (int) $payload['limit'] : null,
         );
 
+        $this->auditReconcile($client, count($operations), $results, $page, $startedAt);
+
         return [
             'data' => $page['data'],
             'meta' => $page['meta'],
             'results' => $results,
         ];
+    }
+
+    /**
+     * Catat ringkasan reconcile ke audit log bila ada aktivitas nyata.
+     *
+     * Reconcile yang hanya berisi push `unchanged`/`noop` dan pull kosong tidak
+     * dicatat supaya audit log tidak dibanjiri heartbeat scheduler tiap menit.
+     * Push yang mengubah user tetap tercatat terpisah lewat UserObserver.
+     *
+     * @param  array<int, array<string, mixed>>  $results
+     * @param  array{data?: array<int, mixed>, meta?: array<string, mixed>}  $page
+     */
+    protected function auditReconcile(Client $client, int $pushCount, array $results, array $page, float $startedAt): void
+    {
+        $summary = [];
+        $meaningful = false;
+
+        foreach ($results as $result) {
+            $status = (string) ($result['status'] ?? 'unknown');
+            $code = $status === 'succeeded'
+                ? (string) ($result['code'] ?? 'succeeded')
+                : $status;
+
+            $summary[$code] = ($summary[$code] ?? 0) + 1;
+
+            if (! in_array($code, ['unchanged', 'noop'], true)) {
+                $meaningful = true;
+            }
+        }
+
+        $pullCount = count($page['data'] ?? []);
+
+        if ($pullCount > 0) {
+            $meaningful = true;
+        }
+
+        if (! $meaningful) {
+            return;
+        }
+
+        $summaryParts = [];
+
+        foreach ($summary as $code => $count) {
+            $summaryParts[] = "{$code} {$count}";
+        }
+
+        $pushSummary = $summaryParts === [] ? '0' : implode(', ', $summaryParts);
+
+        $this->audit->log(
+            event: 'sync.reconciled',
+            category: 'sync',
+            description: "Sinkronisasi client {$client->name}: push {$pushCount} ({$pushSummary}), tarik {$pullCount} user",
+            metadata: [
+                'client_id' => $client->id,
+                'push_count' => $pushCount,
+                'pull_count' => $pullCount,
+                'results' => $summary,
+                'has_more' => (bool) ($page['meta']['has_more'] ?? false),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ],
+            actor: AuditLogger::actorFromClient($client),
+            source: 'sync',
+        );
     }
 
     protected function applyReconcileOperation(Client $client, SsoClientSetting $settings, mixed $operation, int $index): array

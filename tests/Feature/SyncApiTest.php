@@ -922,4 +922,72 @@ class SyncApiTest extends TestCase
         $this->flushHeaders();
         $this->json('GET', '/api/user', [], ['Accept' => 'application/json'])->assertStatus(401);
     }
+
+    // (i) Reconcile: audit ringkasan hanya saat ada aktivitas nyata
+    public function test_reconcile_audits_only_when_there_is_activity(): void
+    {
+        [$client, $secret] = $this->createSyncClient('Client Reconcile');
+        $token = $this->issueTokenString($client, $secret);
+
+        $user = $this->makeUser('Nama Reconcile', $this->userRole, ['email' => 'reconcile@example.test']);
+        $user->refresh();
+
+        $emptyPullCursor = rtrim(strtr(base64_encode(json_encode([
+            'u' => now()->addHour()->utc()->format('Y-m-d H:i:s'),
+            'id' => 999999,
+            'more' => 0,
+        ])), '+/', '-_'), '=');
+
+        $pushPayload = [
+            'cursor' => $emptyPullCursor,
+            'push' => [[
+                'sso_id' => $user->id,
+                'base_version' => 1,
+                'data' => [
+                    'name' => 'Nama Dari Client',
+                    'nik' => $user->nik,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'organization_unit' => null,
+                ],
+            ]],
+        ];
+
+        $first = $this->syncCall('POST', '/api/sync/reconcile', $token, $pushPayload);
+        $first->assertOk()
+            ->assertJsonPath('results.0.status', 'succeeded')
+            ->assertJsonPath('results.0.code', 'updated')
+            ->assertJsonPath('data', []);
+        $this->assertSame('Nama Dari Client', $user->fresh()->name);
+
+        $logs = AuditLog::where('event', 'sync.reconciled')->get();
+        $this->assertCount(1, $logs);
+        $log = $logs->first();
+        $this->assertSame('sync', $log->category);
+        $this->assertSame('sync', $log->source);
+        $this->assertSame('client', $log->actor_type);
+        $this->assertSame((string) $client->id, $log->actor_id);
+        $this->assertSame((string) $client->id, $log->client_id);
+        $this->assertSame(1, $log->metadata['push_count'] ?? null);
+        $this->assertSame(0, $log->metadata['pull_count'] ?? null);
+        $this->assertSame(['updated' => 1], $log->metadata['results'] ?? null);
+        $this->assertStringContainsString('Client Reconcile', $log->description);
+
+        // Push sama persis (unchanged) + pull kosong -> tidak menambah audit log.
+        $user->refresh();
+        $pushPayload['push'][0]['base_version'] = (int) $user->sync_version;
+        $second = $this->syncCall('POST', '/api/sync/reconcile', $token, $pushPayload);
+        $second->assertOk()
+            ->assertJsonPath('results.0.status', 'succeeded')
+            ->assertJsonPath('results.0.code', 'unchanged');
+        $this->assertSame(1, AuditLog::where('event', 'sync.reconciled')->count());
+
+        // Pull mengembalikan data -> tercatat sebagai aktivitas walau push kosong.
+        $this->syncCall('POST', '/api/sync/reconcile', $token, ['push' => []])
+            ->assertOk();
+        $this->assertSame(2, AuditLog::where('event', 'sync.reconciled')->count());
+        $pullLog = AuditLog::where('event', 'sync.reconciled')->latest('id')->firstOrFail();
+        $this->assertGreaterThan(0, $pullLog->metadata['pull_count'] ?? 0);
+        $this->assertSame(0, $pullLog->metadata['push_count'] ?? null);
+    }
 }
