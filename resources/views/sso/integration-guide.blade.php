@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('title', 'Panduan Integrasi SSO')
 
@@ -357,7 +357,7 @@ Content-Type: application/json
                             <tbody class="divide-y divide-gray-100">
                                 <tr><td class="px-3 py-2 font-mono">200 success</td><td class="px-3 py-2">Password diganti di SSO, <code>sync_version</code> naik.</td><td class="px-3 py-2">Simpan hash + <code>sso_sync_version</code> dari <code>data</code>.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">422 invalid_current_password</td><td class="px-3 py-2">Password lama tidak cocok.</td><td class="px-3 py-2">Tampilkan pesan ke user (<code>errors.current_password</code>).</td></tr>
-                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 8 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 6 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">403 sync_forbidden</td><td class="px-3 py-2">Flag <code>can_update_users</code> client tidak aktif.</td><td class="px-3 py-2">Minta admin mengaktifkan flag di menu Klien Sinkronisasi.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">404 user_not_found</td><td class="px-3 py-2">User SSO tidak ada / sudah dihapus.</td><td class="px-3 py-2">Jangan retry; tampilkan pesan.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">401 / 403 sync_disabled</td><td class="px-3 py-2">Token tidak valid / sinkronisasi client nonaktif.</td><td class="px-3 py-2">Ambil token baru; cek pengaturan client.</td></tr>
@@ -424,7 +424,7 @@ Content-Type: application/json
                             </thead>
                             <tbody class="divide-y divide-gray-100">
                                 <tr><td class="px-3 py-2 font-mono">200 success</td><td class="px-3 py-2">Password direset di SSO, <code>sync_version</code> naik.</td><td class="px-3 py-2">Simpan hash + <code>sso_sync_version</code> dari <code>data</code>.</td></tr>
-                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 8 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 6 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">403 sync_forbidden</td><td class="px-3 py-2">Flag <code>can_reset_passwords</code> client tidak aktif.</td><td class="px-3 py-2">Minta admin SSO mengaktifkan flag di menu Klien Sinkronisasi.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">404 user_not_found</td><td class="px-3 py-2">User SSO tidak ada / sudah dihapus.</td><td class="px-3 py-2">Jangan retry; tampilkan pesan.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">401 / 403 sync_disabled</td><td class="px-3 py-2">Token tidak valid / sinkronisasi client nonaktif.</td><td class="px-3 py-2">Ambil token baru; cek pengaturan client.</td></tr>
@@ -770,7 +770,7 @@ public function updatePassword(Request $request)
 {
     $data = $request-&gt;validate([
         'current_password' =&gt; ['required', 'string'],
-        'password'         =&gt; ['required', 'string', 'min:8', 'confirmed'],
+        'password'         =&gt; ['required', 'string', 'min:6', 'confirmed'],
     ]);
 
     $user = $request-&gt;user();

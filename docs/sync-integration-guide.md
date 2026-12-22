@@ -1,4 +1,4 @@
-# Panduan Integrasi Sinkronisasi User (SSO ↔ Aplikasi Client)
+# Panduan Integrasi Sinkronisasi User (SSO â†” Aplikasi Client)
 
 Dokumen kontrak **Sync API** `main-sso` (hub). Berlaku untuk semua aplikasi client
 (`pum`, `agenda-rapat-rs`, `supplychain`, dan client baru lainnya).
@@ -6,7 +6,7 @@ Dokumen kontrak **Sync API** `main-sso` (hub). Berlaku untuk semua aplikasi clie
 - Base URL: `https://sso.example` (ganti sesuai environment; selalu HTTPS di production)
 - Semua respons JSON.
 - **Satu endpoint utama:** `POST /api/sync/reconcile` (push + pull dalam satu panggilan).
-- **Ubah password terpusat:** `POST /api/sync/password` (§3.1) — client meneruskan
+- **Ubah password terpusat:** `POST /api/sync/password` (Â§3.1) â€” client meneruskan
   permintaan ganti password ke SSO; hash baru otomatis tersinkron ke client lain.
 - Versi halaman HTML: `/sso/integration-guide` (halaman ini adalah ringkasan teks dari
   ketetapan yang sama).
@@ -18,14 +18,14 @@ Dokumen kontrak **Sync API** `main-sso` (hub). Berlaku untuk semua aplikasi clie
 | # | Ketetapan | Konsekuensi bila dilanggar |
 |---|---|---|
 | K1 | **Role tidak pernah disinkronkan** (dua arah). Client menolak/mengabaikan `role` pada payload dan tidak membaca role dari snapshot/API SSO. | Eskalasi hak akses: role lokal (mis. `Superadmin`) tertimpa role SSO (`admin`/`staff`). |
-| K2 | **Password hanya SSO → Client.** Client menarik hash bcrypt dari snapshot/API SSO dan **tidak pernah** mengirim `password` di `push`. Perubahan password dilakukan **melalui SSO** (`POST /api/sync/password`); client tidak pernah menulis/meng-hash password sendiri. | Password SSO tertimpa password lokal yang basi/acak; login SSO gagal; perubahan password tidak menular ke client lain. |
+| K2 | **Password hanya SSO â†’ Client.** Client menarik hash bcrypt dari snapshot/API SSO dan **tidak pernah** mengirim `password` di `push`. Perubahan password dilakukan **melalui SSO** (`POST /api/sync/password`); client tidak pernah menulis/meng-hash password sendiri. | Password SSO tertimpa password lokal yang basi/acak; login SSO gagal; perubahan password tidak menular ke client lain. |
 | K3 | **SSO = source of truth** untuk `name, nik, username, email, password, organization_unit`. | Data SSO tertimpa data lokal pra-sinkronisasi. |
 | K4 | **First link tidak boleh menimpa SSO dan tidak boleh membuat konflik.** Push dengan `sso_id = null` **dan** `base_version = null` dijawab `linked` + snapshot server; client langsung memakai snapshot itu. | Ratusan konflik palsu pada sinkronisasi awal; data SSO rusak. |
 | K5 | **Saat push berstatus `conflict`, client tidak boleh mengubah apa pun** (data maupun `sso_sync_version`) dan **tidak boleh menerapkan snapshot server** untuk user tersebut pada siklus itu. | Perubahan lokal hilang sebelum admin memutuskan; konflik berulang tanpa henti (ping-pong). |
 | K6 | **Satu konflik terbuka per (client, user, operasi).** Push berulang hanya memperbarui baris konflik yang sama (dijaga partial unique index). | Daftar konflik menumpuk (ratusan baris untuk satu user). |
 | K7 | **Konflik hanya untuk field yang benar-benar bertabrakan** (three-way merge memakai base per client). Perubahan di field berbeda digabung otomatis. | Konflik palsu pada field yang tidak berubah di kedua sisi. |
 | K8 | **Keputusan konflik milik admin SSO** (menu Konflik Sinkronisasi). Setelah diputuskan, `sync_version` server naik dan client menarik snapshot hasilnya pada siklus berikutnya. | Konflik tidak pernah selesai; data client dan server berbeda selamanya. |
-| K9 | **Snapshot diterapkan idempotent** berdasarkan `sso_id + sync_version`. Snapshot dengan versi ≤ versi lokal boleh diabaikan. | Data lama menimpa data baru saat urutan pull tidak monoton. |
+| K9 | **Snapshot diterapkan idempotent** berdasarkan `sso_id + sync_version`. Snapshot dengan versi â‰¤ versi lokal boleh diabaikan. | Data lama menimpa data baru saat urutan pull tidak monoton. |
 | K10 | **Unit organisasi yang tidak dikenal SSO tidak boleh menggagalkan item.** Pada create, user tetap dibuat tanpa unit dan hasil membawa `warnings`. Pada update, `organization_unit` dari client tidak pernah di-merge. | Item gagal total & user tidak pernah tertaut hanya karena beda granularitas unit. |
 | K11 | **Soft delete = tombstone.** `deleted_at` terisi berarti soft delete; selalu cocokkan user dengan `withTrashed()`. | User terhapus dibuat ulang (duplikat) & riwayat terbelah. |
 | K12 | **Scheduler wajib jalan** (`php artisan schedule:work` di dev, cron `schedule:run` tiap menit di server). **Tanpa queue worker, tanpa tabel outbox.** | Sinkronisasi tidak pernah berjalan otomatis. |
@@ -50,10 +50,10 @@ grant_type=client_credentials&client_id=<CLIENT_ID>&client_secret=<CLIENT_SECRET
 Prasyarat (dilakukan admin SSO di dashboard):
 
 1. Client terdaftar sebagai **confidential client** (punya client secret) di menu SSO Clients.
-2. Admin membuka **SSO → Sinkronisasi → Klien Sinkronisasi**, mengaktifkan *Aktifkan Sinkronisasi*
+2. Admin membuka **SSO â†’ Sinkronisasi â†’ Klien Sinkronisasi**, mengaktifkan *Aktifkan Sinkronisasi*
    dan flag izin yang dibutuhkan (`can_create_users`, `can_update_users`, `can_delete_users`).
    Flag `can_reset_passwords` terpisah dan hanya diaktifkan bila admin client memang boleh
-   mereset password user lain (§3.2). Mengaktifkan menambahkan grant `client_credentials`
+   mereset password user lain (Â§3.2). Mengaktifkan menambahkan grant `client_credentials`
    (grant authorization code/refresh tetap). Menonaktifkan mencabut token yang beredar.
 3. Redirect URI harus sama persis dengan callback client, contoh
    `http://127.0.0.1:8001/auth/sso-callback`.
@@ -68,10 +68,10 @@ Prasyarat (dilakukan admin SSO di dashboard):
 | `nik` | Ya | dua arah | Nullable. Kunci identitas utama (unik di SSO). |
 | `username` | Ya | dua arah | Wajib, unik. |
 | `email` | Ya | dua arah | Wajib, unik, format email. |
-| `password` | Ya | SSO → Client | Hash bcrypt; dibandingkan apa adanya. Client **tidak** push password (K2); perubahan lewat `POST /api/sync/password`, reset admin lewat `POST /api/sync/password/reset`. |
-| `organization_unit` | Ya | SSO → Client | Dikirim sebagai **kode** unit. Client memetakan ke unit lokal; kode tak dikenal diabaikan. |
-| **`role`** | **TIDAK** | — | Dikelola lokal oleh tiap client. Bila tetap dikirim client lama, nilainya **diabaikan** (bukan 422). |
-| `sync_version` | Metadata | SSO → Client | Integer, mulai 1. Naik +1 setiap perubahan efektif pada field tersinkron (termasuk soft delete/restore). |
+| `password` | Ya | SSO â†’ Client | Hash bcrypt; dibandingkan apa adanya. Client **tidak** push password (K2); perubahan lewat `POST /api/sync/password`, reset admin lewat `POST /api/sync/password/reset`. |
+| `organization_unit` | Ya | SSO â†’ Client | Dikirim sebagai **kode** unit. Client memetakan ke unit lokal; kode tak dikenal diabaikan. |
+| **`role`** | **TIDAK** | â€” | Dikelola lokal oleh tiap client. Bila tetap dikirim client lama, nilainya **diabaikan** (bukan 422). |
+| `sync_version` | Metadata | SSO â†’ Client | Integer, mulai 1. Naik +1 setiap perubahan efektif pada field tersinkron (termasuk soft delete/restore). |
 | `deleted_at` | Metadata | dua arah | Tombstone soft delete (K11). |
 
 Snapshot user yang dikirim SSO (di `data[]` pull dan `results[].data`):
@@ -92,7 +92,7 @@ Snapshot user yang dikirim SSO (di `data[]` pull dan `results[].data`):
 ```
 
 - Tidak ada field `role` di snapshot. Bila kode lama masih membaca `$snapshot['role']`, hapus (K1).
-- `password` adalah hash bcrypt — **jangan** ditampilkan, di-log, atau dikirim balik ke SSO.
+- `password` adalah hash bcrypt â€” **jangan** ditampilkan, di-log, atau dikirim balik ke SSO.
 
 ---
 
@@ -125,7 +125,7 @@ Satu panggilan = **push** perubahan lokal + **pull** perubahan SSO.
 - `push`: maksimum 200 item per panggilan.
 - `sso_id`: `null` untuk user lokal yang belum tertaut.
 - `base_version`: `null` **hanya** saat first link (K4).
-- `data`: TANPA `role`, TANPA `password`. Field tak dikenal → item `failed`
+- `data`: TANPA `role`, TANPA `password`. Field tak dikenal â†’ item `failed`
   (`validation_failed`). Field `role` dari client lama **diabaikan diam-diam**.
 - `organization_unit` boleh `null` bila kode unit lokal tidak ada di SSO (K10).
 
@@ -162,7 +162,7 @@ Respons `200`:
 | `failed` / `validation_failed` | Data tidak valid (field wajib kosong, field asing, dsb). | Perbaiki data lokal; catat `details.errors`. |
 | `failed` / `invalid_base_version` | `base_version` melebihi versi server. | Tarik snapshot dulu (pull), baru push ulang. |
 
-`created` dapat membawa `warnings` (mis. unit organisasi tidak dikenal SSO) — user tetap
+`created` dapat membawa `warnings` (mis. unit organisasi tidak dikenal SSO) â€” user tetap
 dibuat dan item berstatus `succeeded`.
 
 Kode error level request: `401 unauthenticated`, `403 sync_disabled`,
@@ -180,7 +180,7 @@ Sync API memakai token mesin (`client_credentials`); bila client boleh menulis
 password langsung, client mana pun bisa menimpa password user SSO lain tanpa
 membuktikan tahu password lama. Endpoint ini mewajibkan **password lama** sebagai
 bukti identitas, lalu SSO yang menyimpan hash dan menaikkan `sync_version`.
-Client lain menarik hash baru otomatis lewat `sso:sync` (±1 menit).
+Client lain menarik hash baru otomatis lewat `sso:sync` (Â±1 menit).
 
 **Autentikasi:** Bearer token `client_credentials` (sama dengan reconcile) + flag
 `can_update_users` aktif untuk client tersebut.
@@ -220,7 +220,7 @@ untuk hash bcrypt). Jangan pernah menampilkan/men-log hash tersebut.
 |---|---|---|
 | `200 success` | Password diganti di SSO, `sync_version` naik. | Simpan hash + `sso_sync_version` dari `data`. |
 | `422 invalid_current_password` | Password lama tidak cocok. | Tampilkan pesan ke user (`errors.current_password`). |
-| `422 validation_failed` | Field wajib kosong / password < 8 karakter / konfirmasi tidak sama. | Tampilkan `errors`. |
+| `422 validation_failed` | Field wajib kosong / password < 6 karakter / konfirmasi tidak sama. | Tampilkan `errors`. |
 | `403 sync_forbidden` | Flag `can_update_users` client tidak aktif. | Minta admin mengaktifkan flag di menu Klien Sinkronisasi. |
 | `404 user_not_found` | User SSO tidak ada / sudah dihapus. | Jangan retry; tampilkan pesan. |
 | `401 / 403 sync_disabled` | Token tidak valid / sinkronisasi client nonaktif. | Ambil token baru; cek pengaturan client. |
@@ -270,13 +270,13 @@ Respons `200`:
 }
 ```
 
-Sama seperti §3.1: simpan `data.password` + `data.sync_version` ke baris user lokal.
+Sama seperti Â§3.1: simpan `data.password` + `data.sync_version` ke baris user lokal.
 Setiap pemakaian dicatat di audit log dengan event `user.password_reset`.
 
 | HTTP / code | Artinya | Yang harus dilakukan client |
 |---|---|---|
 | `200 success` | Password direset di SSO, `sync_version` naik. | Simpan hash + `sso_sync_version` dari `data`. |
-| `422 validation_failed` | Field wajib kosong / password < 8 karakter / konfirmasi tidak sama. | Tampilkan `errors`. |
+| `422 validation_failed` | Field wajib kosong / password < 6 karakter / konfirmasi tidak sama. | Tampilkan `errors`. |
 | `403 sync_forbidden` | Flag `can_reset_passwords` client tidak aktif. | Minta admin SSO mengaktifkan flag di menu Klien Sinkronisasi. |
 | `404 user_not_found` | User SSO tidak ada / sudah dihapus. | Jangan retry; tampilkan pesan. |
 | `401 / 403 sync_disabled` | Token tidak valid / sinkronisasi client nonaktif. | Ambil token baru; cek pengaturan client. |
@@ -297,7 +297,7 @@ Pola admin create user di client:
 ### First link (K4)
 
 Push dengan `sso_id = null` **dan** `base_version = null` dianggap first link. Server
-mencocokkan identitas (`sso_id` → `nik` → `username` → `email`), lalu mengembalikan
+mencocokkan identitas (`sso_id` â†’ `nik` â†’ `username` â†’ `email`), lalu mengembalikan
 `code: linked` beserta snapshot server **tanpa** menimpa SSO dan **tanpa** membuat
 konflik. Client wajib menerapkan snapshot itu.
 
@@ -321,7 +321,7 @@ saat `create` bila kodenya dikenal SSO.
 
 ### Siklus konflik & resolusi (K5, K6, K8)
 
-1. Client push data yang bertabrakan → SSO membuat/memperbarui **satu** baris konflik
+1. Client push data yang bertabrakan â†’ SSO membuat/memperbarui **satu** baris konflik
    (`status=open`) dan mengembalikan `conflict`.
 2. Client **tidak mengubah apa pun**, dan **melewati** user itu saat menerapkan `data[]`
    pull pada siklus yang sama.
@@ -338,7 +338,7 @@ Bila client mengirim ulang data basi yang persis sama setelah admin memilih
 client berhenti mengulang.
 
 Konflik terbuka **tidak** ditutup otomatis walaupun data client sudah sama dengan server
-— keputusan tetap milik admin.
+â€” keputusan tetap milik admin.
 
 ---
 
@@ -383,7 +383,7 @@ Schema::table('users', function (Blueprint $table) {
 });
 ```
 
-Jalankan `php artisan migrate`. **Tidak ada** kolom role yang perlu ditambahkan — role
+Jalankan `php artisan migrate`. **Tidak ada** kolom role yang perlu ditambahkan â€” role
 tetap kolom/pivot lokal yang sudah ada.
 
 ### 5.4 `app/Models/User.php`
@@ -407,14 +407,14 @@ protected function casts(): array
 
 ### 5.5 Login SSO (browser) & API token
 
-Alur: redirect ke `/oauth/authorize` → callback tukar `code` → `access_token` → ambil
-`/api/user` → cocokkan user lokal (`sso_id` → `nik` → `email` → `username`, semua
-`withTrashed()`) → upsert atribut + **salin password hash dari SSO** → login lokal.
+Alur: redirect ke `/oauth/authorize` â†’ callback tukar `code` â†’ `access_token` â†’ ambil
+`/api/user` â†’ cocokkan user lokal (`sso_id` â†’ `nik` â†’ `email` â†’ `username`, semua
+`withTrashed()`) â†’ upsert atribut + **salin password hash dari SSO** â†’ login lokal.
 
 Aturan role saat login:
 
 - **User lama:** role lokal tidak pernah disentuh (K1).
-- **User baru / belum punya role:** beri role default lokal (`SSO_DEFAULT_ROLE` → role
+- **User baru / belum punya role:** beri role default lokal (`SSO_DEFAULT_ROLE` â†’ role
   lokal, fallback role `staff`/`user` bila ada).
 
 ### 5.6 `app/Console/Commands/SsoSyncCommand.php`
@@ -461,14 +461,14 @@ Cache::put('sso_sync_cursor', $body['meta']['next_cursor']);
 
 `applyRemoteUser()` (inti pull):
 
-- match lokal: `sso_id` → `nik` → `email` → `username` (semua `withTrashed()`);
+- match lokal: `sso_id` â†’ `nik` â†’ `email` â†’ `username` (semua `withTrashed()`);
 - skip bila `sso_sync_version` lokal `>=` remote DAN status deleted sama;
 - isi atribut: `sso_id, sso_sync_version, sso_synced_at, name, nik, username, email`;
-- password hash dari SSO → simpan (source of truth);
-- **role tidak disentuh.** User baru → role default lokal; user lama → role tetap;
-- unit lokal dipetakan dari `remote.organization_unit.code/name`; tak dikenal → lewati;
-- bentrok username/email dengan user lokal belum tertaut → adopsi baris itu; bila milik
-  user SSO lain → pakai username unik (mis. `<username>_sso_<id>`).
+- password hash dari SSO â†’ simpan (source of truth);
+- **role tidak disentuh.** User baru â†’ role default lokal; user lama â†’ role tetap;
+- unit lokal dipetakan dari `remote.organization_unit.code/name`; tak dikenal â†’ lewati;
+- bentrok username/email dengan user lokal belum tertaut â†’ adopsi baris itu; bila milik
+  user SSO lain â†’ pakai username unik (mis. `<username>_sso_<id>`).
 
 ### 5.7 Scheduler (`routes/console.php`)
 
@@ -487,7 +487,7 @@ public function updatePassword(Request $request)
 {
     $data = $request->validate([
         'current_password' => ['required', 'string'],
-        'password'         => ['required', 'string', 'min:8', 'confirmed'],
+        'password'         => ['required', 'string', 'min:6', 'confirmed'],
     ]);
 
     $user = $request->user();
@@ -508,7 +508,7 @@ public function updatePassword(Request $request)
         ])->throw()->json('access_token');
     });
 
-    // 2) Teruskan ke SSO — JANGAN Hash::make / menulis password lokal
+    // 2) Teruskan ke SSO â€” JANGAN Hash::make / menulis password lokal
     $res = Http::withToken($token)->acceptJson()->post($base.'/api/sync/password', [
         'sso_id'                => $user->sso_id,
         'current_password'      => $data['current_password'],
@@ -598,9 +598,9 @@ Kriteria lulus verifikasi:
 2. Distribusi role lokal **tidak berubah** dibanding sebelum sync (`GROUP BY role`).
 3. Jumlah konflik terbuka di `sync_conflicts` tetap **0** setelah beberapa kali sync
    berturut-turut (tidak ada ping-pong).
-4. Menjalankan `sso:sync` 2–3x berturut-turut: run terakhir `pull_diterapkan=0` dan
+4. Menjalankan `sso:sync` 2â€“3x berturut-turut: run terakhir `pull_diterapkan=0` dan
    `konflik=0`.
-5. Uji konflik sengaja: ubah field yang sama di SSO dan di client, lalu sync → harus
+5. Uji konflik sengaja: ubah field yang sama di SSO dan di client, lalu sync â†’ harus
    muncul **tepat 1** baris konflik dengan `base_values` terisi, dan data lokal tidak
    tertimpa.
 6. Setelah admin resolve konflik, sync berikutnya menarik snapshot hasil resolusi dan
@@ -623,7 +623,7 @@ punya struktur lebih rinci wajib memetakan, bukan memaksa SSO mengikuti.
 | `pum` | 17 role lokal (`staff, koordinator, penanggung_jawab, manager, dokter_spesialis, kepala_unit/_instalasi, manager_pt, admin, direktur_pt, supervisor, hospital_director, manajer_keuangan, Manager fatp, presiden_komisaris, kepala, ...`) | `users.organization_unit_id` (61 unit). Hanya kode yang ada di SSO yang dipush; sisanya dipetakan lewat alias atau dikirim `null`. | Role tunggal (`role_id`). User baru dari SSO memakai `SSO_DEFAULT_ROLE=staff`. |
 | `agenda-rapat-rs` | `Superadmin`, `Admin`, `Staff` (many-to-many `role_user`) | Lewat `employees.unit_id`; dipetakan via daftar identifier + alias. | User tanpa `nik` memakai `employees.nip` sebagai NIK saat push. Jangan pernah memetakan `Superadmin` ke role SSO. |
 | `supplychain` | 17 role lokal (`staff, koordinator, penanggung_jawab, manager, dokter_spesialis, kepala_unit/_instalasi, purchasing, presiden_komisaris, kepala, admin, supervisor, manager_keuangan, hospital_director, manager_fatp, general_manager_pt, manager_it, direktur_pt`) | Pivot `departments` (63 departemen, `is_primary`). Kode yang dikirim = kode departemen primary. | Role tunggal (`role_id`). |
-| `serah-terima-asset` | Role lokal via `role_id` + permission lokal (`manage_users`, `manage_departments`) | Tabel lokal `departments` (`users.department_id`). Departemen dibuat otomatis dari snapshot SSO; admin boleh merapikan/menambah lewat CRUD lokal (tidak disinkronkan balik). | CRUD user + departemen penuh di lokal; password hanya lewat SSO (§3.1 self-service, §3.2 reset admin). |
+| `serah-terima-asset` | Role lokal via `role_id` + permission lokal (`manage_users`, `manage_departments`) | Tabel lokal `departments` (`users.department_id`). Departemen dibuat otomatis dari snapshot SSO; admin boleh merapikan/menambah lewat CRUD lokal (tidak disinkronkan balik). | CRUD user + departemen penuh di lokal; password hanya lewat SSO (Â§3.1 self-service, Â§3.2 reset admin). |
 | `asset_it` | Role lokal via `role_id` + permission lokal (`manage_users`, `manage_departments`) | Tabel lokal `departments` (`users.department_id`) + `organization_unit_id` legacy. | CRUD user + departemen penuh di lokal; password hanya lewat SSO (`SsoPasswordService` change + reset); kolom `must_change_password` direset ke `false` setiap perubahan sukses. |
 
 ---
@@ -633,10 +633,10 @@ punya struktur lebih rinci wajib memetakan, bukan memaksa SSO mengikuti.
 - **Redirect URI mismatch** = penyebab paling umum token exchange gagal. Samakan persis
   dengan yang didaftarkan di SSO.
 - **Role bukan milik SSO.** Jangan pernah memetakan role SSO ke role lokal (mis. `admin`
-  SSO → `Superadmin` lokal). Ini pernah menyebabkan eskalasi hak akses.
+  SSO â†’ `Superadmin` lokal). Ini pernah menyebabkan eskalasi hak akses.
 - **Jangan push password** dari klien ke SSO. Password hanya ditarik dari SSO; ubah
-  password lewat `POST /api/sync/password` (§3.1) atau reset oleh admin lewat
-  `POST /api/sync/password/reset` (§3.2, butuh flag `can_reset_passwords`), lalu simpan
+  password lewat `POST /api/sync/password` (Â§3.1) atau reset oleh admin lewat
+  `POST /api/sync/password/reset` (Â§3.2, butuh flag `can_reset_passwords`), lalu simpan
   hash + `sync_version` dari respons. Jangan pernah `Hash::make` lokal.
 - **Jangan menaikkan `sso_sync_version` saat konflik** dan jangan menerapkan snapshot
   server untuk user yang konflik pada siklus itu.
@@ -649,9 +649,9 @@ punya struktur lebih rinci wajib memetakan, bukan memaksa SSO mengikuti.
 - **Keamanan**: endpoint `/api/user` SSO mengembalikan field sinkronisasi (termasuk
   password hash) untuk klien tepercaya; lindungi dengan HTTPS + izin client yang ketat
   di production. Jangan pernah menampilkan/men-log hash password.
-- **User yang pernah dihapus dibuat ulang → "username has already been taken"**:
-  sebelum validasi `unique`, cari user terhapus yang cocok (`username` → `email` →
+- **User yang pernah dihapus dibuat ulang â†’ "username has already been taken"**:
+  sebelum validasi `unique`, cari user terhapus yang cocok (`username` â†’ `email` â†’
   `nik`), abaikan dari aturan `unique` dengan `Rule::unique(...)->ignore($trashedUser->id)`,
-  lalu `restore()` dan perbarui akun lama. Jangan mengganti username dengan akhiran —
+  lalu `restore()` dan perbarui akun lama. Jangan mengganti username dengan akhiran â€”
   identitas user akan terbelah. Di Sync API, bentrok dengan user terhapus dijawab
   `identity_exists` + `existing_sso_id`; client harus menautkan ke akun lama itu.

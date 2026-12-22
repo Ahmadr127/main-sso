@@ -39,7 +39,7 @@ class PasswordController extends Controller
         $validator = Validator::make($request->all(), [
             'sso_id' => ['required', 'integer', 'min:1'],
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         if ($validator->fails()) {
@@ -128,7 +128,7 @@ class PasswordController extends Controller
 
         $validator = Validator::make($request->all(), [
             'sso_id' => ['required', 'integer', 'min:1'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         if ($validator->fails()) {

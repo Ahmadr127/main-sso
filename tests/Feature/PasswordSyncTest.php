@@ -225,11 +225,11 @@ class PasswordSyncTest extends TestCase
 
         $user = $this->makeUser('Dedi', null, ['password' => Hash::make('password-asli')]);
 
-        // Password baru < 8 karakter + konfirmasi tidak sama.
+        // Password baru < 6 karakter + konfirmasi tidak sama.
         $this->syncCall('POST', '/api/sync/password', $token, [
             'sso_id' => $user->id,
             'current_password' => 'password-asli',
-            'password' => 'pendek',
+            'password' => 'abc',
             'password_confirmation' => 'beda',
         ])->assertStatus(422)
             ->assertJsonPath('code', 'validation_failed')
@@ -353,7 +353,7 @@ class PasswordSyncTest extends TestCase
 
         $this->syncCall('POST', '/api/sync/password/reset', $token, [
             'sso_id' => $user->id,
-            'password' => 'pendek',
+            'password' => 'abc',
             'password_confirmation' => 'beda',
         ])->assertStatus(422)
             ->assertJsonPath('code', 'validation_failed')
