@@ -237,8 +237,13 @@ class UserSyncService
         }
 
         try {
-            // TEMP-REVERT-CHECK
-            $u = Carbon::parse((string) $data['u'])->utc();
+            // `u` disimpan sebagai UTC oleh encodeCursor(). Parse eksplisit sebagai
+            // UTC, lalu konversi ke timezone aplikasi: kolom `users.updated_at`
+            // menyimpan wall-time timezone aplikasi, bukan UTC. Tanpa konversi ini,
+            // hub yang timezone-nya bukan UTC (mis. Asia/Jakarta) menggeser bound
+            // query ke belakang sehingga paginasi pull berputar di halaman yang sama
+            // dan perubahan terbaru (mis. reset password) tidak pernah sampai ke client.
+            $u = Carbon::parse((string) $data['u'], 'UTC')->setTimezone(config('app.timezone'));
         } catch (\Throwable) {
             throw new SyncException('validation_failed', 'Cursor tidak valid.', 422, [
                 'errors' => ['cursor' => ['Cursor tidak valid.']],

@@ -101,9 +101,14 @@ class SyncPullCursorTimezoneTest extends TestCase
 
             $cursor = $first['meta']['next_cursor'];
 
-            // Lanjutkan sampai halaman terakhir siklus.
+            // Lanjutkan sampai halaman terakhir siklus (dibatasi agar bug paginasi
+            // gagal cepat alih-alih menggantung).
             $page = $this->service()->pull($cursor, 2);
+            $guard = 0;
             while ($page['meta']['has_more']) {
+                $guard++;
+                $this->assertLessThan(10, $guard, 'Paginasi pull berputar tanpa akhir.');
+
                 $page = $this->service()->pull($page['meta']['next_cursor'], 2);
             }
 
