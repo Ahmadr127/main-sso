@@ -36,12 +36,16 @@ return new class extends Migration
         }
 
         // 2) Cegah duplikasi baru: maksimal satu konflik terbuka per
-        //    (client, user, operasi). Partial unique index (khusus status open).
-        DB::statement(
-            "CREATE UNIQUE INDEX IF NOT EXISTS sync_conflicts_open_unique
-             ON sync_conflicts (client_id, user_id, operation)
-             WHERE status = 'open' AND user_id IS NOT NULL"
-        );
+        //    (client, user, operasi). Partial unique index hanya didukung
+        //    PostgreSQL & SQLite; MariaDB/MySQL mengandalkan dedupe di
+        //    UserSyncService::createConflict().
+        if (in_array(DB::getDriverName(), ['pgsql', 'sqlite'], true)) {
+            DB::statement(
+                "CREATE UNIQUE INDEX IF NOT EXISTS sync_conflicts_open_unique
+                 ON sync_conflicts (client_id, user_id, operation)
+                 WHERE status = 'open' AND user_id IS NOT NULL"
+            );
+        }
 
         // 3) State per-client: nilai field tersinkron yang terakhir diberikan ke
         //    client. Dipakai sebagai "base" untuk three-way merge sehingga versi
@@ -64,6 +68,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('sync_user_states');
-        DB::statement('DROP INDEX IF EXISTS sync_conflicts_open_unique');
+
+        if (in_array(DB::getDriverName(), ['pgsql', 'sqlite'], true)) {
+            DB::statement('DROP INDEX IF EXISTS sync_conflicts_open_unique');
+        }
     }
 };

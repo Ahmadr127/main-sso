@@ -81,7 +81,11 @@ class SsoSyncController extends Controller
             ->withQueryString();
 
         $clients = Client::orderBy('name')->get();
-        $openCount = SyncConflict::where('status', SyncConflict::STATUS_OPEN)->count();
+        $openQuery = SyncConflict::where('status', SyncConflict::STATUS_OPEN);
+        if ($request->filled('client_id')) {
+            $openQuery->where('client_id', $request->client_id);
+        }
+        $openCount = $openQuery->count();
         $selectedStatus = $status;
 
         return view('sso.sync.conflicts.index', compact('conflicts', 'clients', 'openCount', 'selectedStatus', 'perPage'));

@@ -637,6 +637,57 @@ class SyncApiTest extends TestCase
     }
 
     // (f) Dashboard konflik: halaman, resolusi use_server / use_client
+    public function test_conflicts_page_has_single_mass_action_bar(): void
+    {
+        [$client] = $this->createSyncClient('Client UI Massal');
+        $user = $this->makeUser('Bentrok UI', $this->userRole);
+
+        SyncConflict::create([
+            'client_id' => $client->id,
+            'user_id' => $user->id,
+            'operation' => 'update',
+            'base_version' => 1,
+            'server_version' => 2,
+            'conflicting_fields' => ['name'],
+            'base_values' => ['name' => 'Asal'],
+            'client_values' => ['name' => 'Client'],
+            'server_values' => ['name' => 'Server'],
+            'status' => SyncConflict::STATUS_OPEN,
+        ]);
+
+        $conflictsPage = $this->webAsAdmin()->get('/sso/sync/conflicts');
+        $conflictsPage->assertOk()
+            ->assertSee('Aksi Massal')
+            ->assertSee('Selesaikan Terpilih')
+            ->assertSee('Selesaikan Semua (1 konflik di semua client)')
+            ->assertSee(route('sso.sync.conflicts.resolveAll'), false);
+
+        $conflictsHtml = $conflictsPage->getContent();
+        $this->assertSame(1, substr_count($conflictsHtml, 'id="batch-form"'));
+        $this->assertSame(0, substr_count($conflictsHtml, 'id="all-form"'));
+        $this->assertSame(1, substr_count($conflictsHtml, 'name="resolution"'));
+        $this->assertSame(1, substr_count($conflictsHtml, 'name="note"'));
+
+        // Saat difilter per client, hitungan konflik terbuka mengikuti client terpilih.
+        [$otherClient] = $this->createSyncClient('Client UI Lain');
+        SyncConflict::create([
+            'client_id' => $otherClient->id,
+            'user_id' => $user->id,
+            'operation' => 'update',
+            'base_version' => 1,
+            'server_version' => 2,
+            'conflicting_fields' => ['name'],
+            'base_values' => ['name' => 'Asal'],
+            'client_values' => ['name' => 'Client'],
+            'server_values' => ['name' => 'Server'],
+            'status' => SyncConflict::STATUS_OPEN,
+        ]);
+
+        $this->webAsAdmin()->get('/sso/sync/conflicts?client_id='.$client->id)
+            ->assertOk()
+            ->assertSee('Selesaikan Semua (1 konflik untuk client terpilih)');
+    }
+
     public function test_conflict_resolution_via_dashboard(): void
     {
         [$client, $secret] = $this->createSyncClient('Client Konflik');
@@ -672,7 +723,18 @@ class SyncApiTest extends TestCase
         $this->actingAs($plain)->get('/sso/sync/conflicts')->assertStatus(403);
         $this->actingAs($plain)->get('/sso/sync/operations')->assertStatus(403);
 
-        $this->webAsAdmin()->get('/sso/sync/conflicts')->assertOk()->assertSee('Server Satu');
+        $conflictsPage = $this->webAsAdmin()->get('/sso/sync/conflicts');
+        $conflictsPage->assertOk()
+            ->assertSee('Server Satu')
+            ->assertSee('Aksi Massal')
+            ->assertSee('Selesaikan Terpilih')
+            ->assertSee('Selesaikan Semua (2 konflik di semua client)')
+            ->assertSee(route('sso.sync.conflicts.resolveAll'), false);
+        $conflictsHtml = $conflictsPage->getContent();
+        $this->assertSame(1, substr_count($conflictsHtml, 'id="batch-form"'));
+        $this->assertSame(0, substr_count($conflictsHtml, 'id="all-form"'));
+        $this->assertSame(1, substr_count($conflictsHtml, 'name="resolution"'));
+        $this->assertSame(1, substr_count($conflictsHtml, 'name="note"'));
         $this->webAsAdmin()->get(route('sso.sync.conflicts.show', $conflict1))->assertOk()->assertSee('Client Satu');
         $this->webAsAdmin()->get('/sso/sync/operations')->assertOk()->assertSee('Client Konflik');
 

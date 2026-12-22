@@ -77,53 +77,29 @@
                     <span id="batch-count" class="ml-2 inline-flex px-2 py-0.5 rounded-full bg-teal-600 text-white text-xs font-bold">0 terpilih</span>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">Resolusi</label>
+                    <label for="batch-resolution" class="block text-xs font-semibold text-gray-600 mb-1">Resolusi</label>
                     <select id="batch-resolution" name="resolution" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
                         <option value="use_server">Gunakan Data SSO (server)</option>
                         <option value="use_client">Gunakan Data Client</option>
                     </select>
                 </div>
                 <div class="flex-1 min-w-52">
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">Catatan (opsional)</label>
-                    <input type="text" name="note" maxlength="500" placeholder="Catatan penyelesaian massal..."
+                    <label for="batch-note" class="block text-xs font-semibold text-gray-600 mb-1">Catatan (opsional)</label>
+                    <input type="text" id="batch-note" name="note" maxlength="500" placeholder="Catatan penyelesaian massal..."
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
                 </div>
                 <button type="submit" id="batch-submit" disabled
                         class="inline-flex items-center px-4 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg">
                     <i class="fas fa-check mr-2"></i> Selesaikan Terpilih
                 </button>
-                <div class="text-xs text-gray-500">Hanya konflik berstatus <strong>Terbuka</strong> yang bisa dipilih massal.</div>
-            </div>
-
-            <div class="px-4 py-3 border-b border-gray-200 bg-amber-50 flex flex-wrap items-end gap-3">
-                <div class="text-sm text-amber-900 font-semibold">
-                    <i class="fas fa-bolt mr-1"></i> Selesaikan Semua Konflik Terbuka
-                    <span class="ml-2 text-xs font-normal text-amber-700">({{ $openCount }} konflik{{ request('client_id') ? ' untuk client terpilih' : ' di semua client' }})</span>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">Resolusi</label>
-                    <select id="all-resolution" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
-                        <option value="use_server">Gunakan Data SSO (server)</option>
-                        <option value="use_client">Gunakan Data Client</option>
-                    </select>
-                </div>
-                <div class="flex-1 min-w-52">
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">Catatan (opsional)</label>
-                    <input type="text" id="all-note" maxlength="500" placeholder="Catatan penyelesaian semua konflik..."
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
-                </div>
-                <button type="button" id="all-submit"
-                        class="inline-flex items-center px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg">
-                    <i class="fas fa-check-double mr-2"></i> Selesaikan Semua
+                <button type="submit" id="all-submit" formaction="{{ route('sso.sync.conflicts.resolveAll') }}" @disabled($openCount === 0)
+                        class="inline-flex items-center px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg">
+                    <i class="fas fa-bolt mr-2"></i> Selesaikan Semua ({{ $openCount }} konflik{{ request('client_id') ? ' untuk client terpilih' : ' di semua client' }})
                 </button>
+                <div class="text-xs text-gray-500 w-full">
+                    Centang konflik berstatus <strong>Terbuka</strong> lalu klik <strong>Selesaikan Terpilih</strong>, atau klik <strong>Selesaikan Semua</strong> untuk memproses seluruh konflik terbuka dengan Resolusi &amp; Catatan yang sama.
+                </div>
             </div>
-            <form id="all-form" method="POST" action="{{ route('sso.sync.conflicts.resolveAll') }}" class="hidden">
-                @csrf
-                <input type="hidden" name="status" value="{{ $selectedStatus }}">
-                <input type="hidden" name="client_id" value="{{ request('client_id') }}">
-                <input type="hidden" name="resolution" id="all-form-resolution">
-                <input type="hidden" name="note" id="all-form-note">
-            </form>
 
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -235,30 +211,23 @@
     boxes.forEach(function (b) { b.addEventListener('change', refresh); });
 
     form.addEventListener('submit', function (e) {
+        var isResolveAll = e.submitter && e.submitter.id === 'all-submit';
         var n = boxes.filter(function (b) { return b.checked; }).length;
         var label = resolutionEl.options[resolutionEl.selectedIndex].text;
-        if (!confirm('Selesaikan ' + n + ' konflik terpilih dengan pilihan "' + label + '"? Tindakan ini tidak dapat dibatalkan.')) {
+
+        if (!isResolveAll && n === 0) {
+            e.preventDefault();
+            return;
+        }
+
+        var message = isResolveAll
+            ? 'Selesaikan SEMUA konflik terbuka dengan pilihan "' + label + '"? Tindakan ini tidak dapat dibatalkan.'
+            : 'Selesaikan ' + n + ' konflik terpilih dengan pilihan "' + label + '"? Tindakan ini tidak dapat dibatalkan.';
+
+        if (!confirm(message)) {
             e.preventDefault();
         }
     });
-
-    // Selesaikan semua konflik terbuka (opsional per client terfilter)
-    var allBtn = document.getElementById('all-submit');
-    var allForm = document.getElementById('all-form');
-    var allResolution = document.getElementById('all-resolution');
-    var allNote = document.getElementById('all-note');
-
-    if (allBtn && allForm) {
-        allBtn.addEventListener('click', function () {
-            var label = allResolution.options[allResolution.selectedIndex].text;
-            if (!confirm('Selesaikan SEMUA konflik terbuka dengan pilihan "' + label + '"? Tindakan ini tidak dapat dibatalkan.')) {
-                return;
-            }
-            document.getElementById('all-form-resolution').value = allResolution.value;
-            document.getElementById('all-form-note').value = allNote.value;
-            allForm.submit();
-        });
-    }
 
     refresh();
 })();
