@@ -148,6 +148,14 @@
                                                         <input type="checkbox" name="can_delete_users" value="1" @checked($setting?->can_delete_users)>
                                                         Hapus/nonaktifkan user saat reconcile
                                                     </label>
+                                                    <input type="hidden" name="can_reset_passwords" value="0">
+                                                    <label class="flex items-start gap-2 text-sm text-gray-700">
+                                                        <input type="checkbox" name="can_reset_passwords" value="1" class="mt-1" @checked($setting?->can_reset_passwords)>
+                                                        <span>
+                                                            Reset password user lain (tanpa password lama)
+                                                            <span class="block text-xs text-gray-500">Dipakai admin client saat membuat akun baru. Endpoint: <code class="bg-gray-100 px-1 rounded">POST /api/sync/password/reset</code>.</span>
+                                                        </span>
+                                                    </label>
                                                 </div>
                                                 <p class="text-xs text-gray-500 mt-2">Endpoint sinkronisasi: <code class="bg-gray-100 px-1 rounded">POST /api/sync/reconcile</code> (push + pull dalam satu panggilan).</p>
                                             </div>

@@ -26,7 +26,7 @@ class SsoClientSettingService
     }
 
     /**
-     * @return array{sync_enabled: bool, can_create_users: bool, can_update_users: bool, can_delete_users: bool}
+     * @return array{sync_enabled: bool, can_create_users: bool, can_update_users: bool, can_delete_users: bool, can_reset_passwords: bool}
      */
     public function flagsFor(?SsoClientSetting $settings): array
     {
@@ -35,6 +35,7 @@ class SsoClientSettingService
             'can_create_users' => (bool) ($settings?->can_create_users ?? false),
             'can_update_users' => (bool) ($settings?->can_update_users ?? false),
             'can_delete_users' => (bool) ($settings?->can_delete_users ?? false),
+            'can_reset_passwords' => (bool) ($settings?->can_reset_passwords ?? false),
         ];
     }
 
@@ -45,6 +46,7 @@ class SsoClientSettingService
             'can_create_users' => (bool) ($data['can_create_users'] ?? false),
             'can_update_users' => (bool) ($data['can_update_users'] ?? false),
             'can_delete_users' => (bool) ($data['can_delete_users'] ?? false),
+            'can_reset_passwords' => (bool) ($data['can_reset_passwords'] ?? false),
         ];
 
         if ($newFlags['sync_enabled']) {

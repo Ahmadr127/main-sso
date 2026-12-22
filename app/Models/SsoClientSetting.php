@@ -21,6 +21,7 @@ class SsoClientSetting extends Model
         'can_create_users',
         'can_update_users',
         'can_delete_users',
+        'can_reset_passwords',
         'last_seen_at',
         'updated_by',
     ];
@@ -30,6 +31,7 @@ class SsoClientSetting extends Model
         'can_create_users' => 'boolean',
         'can_update_users' => 'boolean',
         'can_delete_users' => 'boolean',
+        'can_reset_passwords' => 'boolean',
         'last_seen_at' => 'datetime',
     ];
 
@@ -58,6 +60,9 @@ class SsoClientSetting extends Model
         }
         if ($this->can_delete_users) {
             $labels[] = 'Hapus';
+        }
+        if ($this->can_reset_passwords) {
+            $labels[] = 'Reset Password';
         }
 
         return $labels;

@@ -48,6 +48,7 @@ class SsoSyncController extends Controller
             'can_create_users' => ['sometimes', 'boolean'],
             'can_update_users' => ['sometimes', 'boolean'],
             'can_delete_users' => ['sometimes', 'boolean'],
+            'can_reset_passwords' => ['sometimes', 'boolean'],
         ]);
 
         try {

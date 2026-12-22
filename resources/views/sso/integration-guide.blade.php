@@ -18,6 +18,8 @@
                     <a href="#sec-prasyarat" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-list-check w-4 mr-2 text-gray-400"></i>1. Prasyarat (Main SSO)</a>
                     <a href="#sec-kontrak" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-table-columns w-4 mr-2 text-gray-400"></i>2. Kontrak Field &amp; Versi</a>
                     <a href="#sec-endpoint" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-right-left w-4 mr-2 text-gray-400"></i>3. Endpoint Reconcile</a>
+                    <a href="#sec-password" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-key w-4 mr-2 text-gray-400"></i>3.1 Endpoint Ubah Password</a>
+                    <a href="#sec-password-reset" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-rotate-left w-4 mr-2 text-gray-400"></i>3.2 Reset Password (Admin)</a>
                     <a href="#sec-merge" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 hover:text-teal-700"><i class="fas fa-code-merge w-4 mr-2 text-gray-400"></i>4. Merge, First Link &amp; Konflik</a>
                     <div class="mt-2 mb-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Implementasi klien</div>
                     <a href="#file-env" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-lines w-4 mr-2 text-gray-400"></i>.env</a>
@@ -28,6 +30,8 @@
                     <a href="#file-api-controller" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-code w-4 mr-2 text-gray-400"></i>Api/SsoController.php</a>
                     <a href="#file-command" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-code w-4 mr-2 text-gray-400"></i>Console/Commands/SsoSyncCommand.php</a>
                     <a href="#file-console" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-code w-4 mr-2 text-gray-400"></i>routes/console.php</a>
+                    <a href="#file-password" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-code w-4 mr-2 text-gray-400"></i>ProfileController (ubah password)</a>
+                    <a href="#file-password-reset" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700 font-mono"><i class="far fa-file-code w-4 mr-2 text-gray-400"></i>SsoPasswordService (admin reset)</a>
                     <div class="mt-2 mb-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Operasional</div>
                     <a href="#sec-run" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700"><i class="fas fa-play w-4 mr-2 text-gray-400"></i>6. Menjalankan &amp; Verifikasi</a>
                     <a href="#sec-mapping" class="block px-3 py-2 rounded-lg hover:bg-teal-50 text-gray-700"><i class="fas fa-diagram-project w-4 mr-2 text-gray-400"></i>7. Pemetaan per Client</a>
@@ -37,7 +41,7 @@
             <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-[11px] text-teal-800 space-y-2">
                 <p class="font-semibold"><i class="fas fa-shield-halved mr-1"></i> Aturan kunci</p>
                 <p><strong>Role TIDAK disinkronkan.</strong> Setiap client mengatur role-nya sendiri (RBAC tiap aplikasi berbeda).</p>
-                <p><strong>Password</strong> arah <strong>SSO &rarr; Klien</strong> (hash bcrypt). Client tidak boleh push password.</p>
+                <p><strong>Password</strong> arah <strong>SSO &rarr; Klien</strong> (hash bcrypt). Client tidak boleh push password di payload sync; ubah password lewat <code>POST /api/sync/password</code>, reset oleh admin lewat <code>POST /api/sync/password/reset</code>.</p>
                 <p><strong>organization_unit</strong> arah <strong>SSO &rarr; Klien</strong>.</p>
             </div>
         </aside>
@@ -64,6 +68,7 @@
                     <li><strong>Browser SSO</strong> (OAuth2 Authorization Code) &mdash; user klik "Login via SSO".</li>
                     <li><strong>API SSO login</strong> (token exchange) &mdash; app/mobile kirim access token SSO ke API klien (<code>POST /api/sso-login</code>).</li>
                     <li><strong>Sinkronisasi user 2 arah (reconcile)</strong> &mdash; push/pull metadata user via <code>POST /api/sync/reconcile</code> + scheduler.</li>
+                    <li><strong>Ubah password terpusat</strong> &mdash; client meneruskan permintaan ganti password ke SSO via <code>POST /api/sync/password</code>; hash baru otomatis tersinkron ke client lain.</li>
                     <li><strong>Field tersinkron</strong>: <code>name, nik, username, email, password, organization_unit</code>. <strong>Role tidak pernah disinkronkan.</strong></li>
                 </ul>
             </div>
@@ -92,8 +97,8 @@
                                 </tr>
                                 <tr>
                                     <td class="px-3 py-2 font-mono text-gray-500">K2</td>
-                                    <td class="px-3 py-2"><strong>Password hanya SSO &rarr; Client.</strong> Client menarik hash bcrypt dari snapshot/API SSO dan <strong>tidak pernah</strong> mengirim <code>password</code> di <code>push</code>.</td>
-                                    <td class="px-3 py-2">Password SSO tertimpa password lokal yang basi/acak; login SSO gagal.</td>
+                                    <td class="px-3 py-2"><strong>Password hanya SSO &rarr; Client.</strong> Client menarik hash bcrypt dari snapshot/API SSO dan <strong>tidak pernah</strong> mengirim <code>password</code> di <code>push</code>. Perubahan password dilakukan <strong>melalui SSO</strong> (<code>POST /api/sync/password</code> untuk self-service, <code>POST /api/sync/password/reset</code> untuk admin); client tidak pernah menulis/meng-hash password sendiri.</td>
+                                    <td class="px-3 py-2">Password SSO tertimpa password lokal yang basi/acak; login SSO gagal; perubahan password tidak menular ke client lain.</td>
                                 </tr>
                                 <tr>
                                     <td class="px-3 py-2 font-mono text-gray-500">K3</td>
@@ -160,7 +165,7 @@
                     <ol class="list-decimal ml-5 space-y-2">
                         <li>Daftarkan sistem klien di menu <a href="{{ route('sso.clients.index') }}" class="text-teal-600 underline font-medium">SSO Clients</a>. Simpan <strong>Client ID</strong> dan <strong>Client Secret</strong> (secret hanya tampil sekali).</li>
                         <li>Isi <strong>Redirect URI</strong> persis sama dengan callback klien. Contoh: <code class="bg-gray-100 px-1 rounded">http://127.0.0.1:8001/auth/sso-callback</code>.</li>
-                        <li>Buka menu <a href="{{ route('sso.sync.clients.index') }}" class="text-teal-600 underline font-medium">Klien Sinkronisasi</a>, aktifkan <em>Aktifkan Sinkronisasi</em> beserta flag <code>can_create_users</code>, <code>can_update_users</code>, <code>can_delete_users</code> sesuai kebutuhan. Mengaktifkan akan menambahkan grant <code>client_credentials</code>; menonaktifkan mencabut token yang beredar.</li>
+                        <li>Buka menu <a href="{{ route('sso.sync.clients.index') }}" class="text-teal-600 underline font-medium">Klien Sinkronisasi</a>, aktifkan <em>Aktifkan Sinkronisasi</em> beserta flag <code>can_create_users</code>, <code>can_update_users</code>, <code>can_delete_users</code> sesuai kebutuhan. Flag <code>can_reset_passwords</code> terpisah dan hanya diaktifkan bila admin client memang boleh mereset password user lain (&sect;3.2). Mengaktifkan akan menambahkan grant <code>client_credentials</code>; menonaktifkan mencabut token yang beredar.</li>
                         <li>Pastikan user SSO punya identitas yang dipakai klien (minimal <strong>NIK</strong> / email / username).</li>
                     </ol>
                     <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-yellow-800">
@@ -190,7 +195,7 @@
                                 <tr><td class="px-3 py-2 font-mono">nik</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">dua arah</td><td class="px-3 py-2">Nullable. Kunci identitas utama (unik di SSO).</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">username</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">dua arah</td><td class="px-3 py-2">Wajib, unik.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">email</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">dua arah</td><td class="px-3 py-2">Wajib, unik, format email.</td></tr>
-                                <tr><td class="px-3 py-2 font-mono">password</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">SSO &rarr; Client</td><td class="px-3 py-2">Hash bcrypt; dibandingkan apa adanya. Client <strong>tidak</strong> push password (K2).</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">password</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">SSO &rarr; Client</td><td class="px-3 py-2">Hash bcrypt; dibandingkan apa adanya. Client <strong>tidak</strong> push password (K2); perubahan lewat <code>POST /api/sync/password</code>.</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">organization_unit</td><td class="px-3 py-2 text-green-700 font-semibold">Ya</td><td class="px-3 py-2">SSO &rarr; Client</td><td class="px-3 py-2">Dikirim sebagai <strong>kode</strong> unit. Client memetakan ke unit lokal; kode tak dikenal diabaikan.</td></tr>
                                 <tr class="bg-red-50"><td class="px-3 py-2 font-mono font-bold">role</td><td class="px-3 py-2 text-red-700 font-bold">TIDAK</td><td class="px-3 py-2">&mdash;</td><td class="px-3 py-2">Dikelola lokal oleh tiap client. Bila tetap dikirim client lama, nilainya <strong>diabaikan</strong> (bukan 422).</td></tr>
                                 <tr><td class="px-3 py-2 font-mono">sync_version</td><td class="px-3 py-2">Metadata</td><td class="px-3 py-2">SSO &rarr; Client</td><td class="px-3 py-2">Integer, mulai 1. Naik +1 setiap perubahan efektif pada field tersinkron (termasuk soft delete/restore).</td></tr>
@@ -301,6 +306,141 @@ Content-Type: application/json
                     </div>
 
                     <p class="text-xs text-gray-600">Kode error level request: <code>401 unauthenticated</code>, <code>403 sync_disabled</code>, <code>422 validation_failed</code>, <code>429</code> (rate limit), <code>503 signing_key_unavailable</code>. Error per-item tetap dikirim dengan HTTP 200.</p>
+                </div>
+            </div>
+
+            {{-- ============================ 3.1 UBAH PASSWORD ============================ --}}
+            <div id="sec-password" class="bg-white rounded-xl border-2 border-amber-300 shadow-sm overflow-hidden scroll-mt-6">
+                <div class="px-6 py-4 border-b border-amber-100 bg-amber-50">
+                    <h2 class="font-bold text-amber-900 text-lg"><i class="fas fa-key mr-2"></i>3.1 Endpoint Ubah Password: <span class="font-mono text-base">POST /api/sync/password</span></h2>
+                    <p class="text-xs text-amber-700 mt-1">Satu-satunya jalur perubahan password yang benar (K2). Password <strong>tidak pernah</strong> dikirim lewat <code>push</code> reconcile.</p>
+                </div>
+                <div class="p-6 space-y-4 text-sm text-gray-700">
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                        <p class="font-semibold mb-1"><i class="fas fa-circle-info mr-1"></i> Kenapa harus lewat SSO?</p>
+                        <p>Sync API memakai token mesin (<code>client_credentials</code>) — kalau client boleh menulis password langsung, client mana pun bisa menimpa password user SSO lain tanpa membuktikan tahu password lama. Endpoint ini mewajibkan <strong>password lama</strong> sebagai bukti identitas, lalu SSO yang menyimpan hash dan menaikkan <code>sync_version</code>. Client lain menarik hash baru otomatis lewat <code>sso:sync</code> (±1 menit).</p>
+                    </div>
+
+                    <p><strong>Autentikasi:</strong> Bearer token <code>client_credentials</code> (sama dengan reconcile) + flag <code>can_update_users</code> aktif untuk client tersebut.</p>
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>POST /api/sync/password
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "sso_id": 42,
+  "current_password": "password-lama-user",
+  "password": "password-baru-user",
+  "password_confirmation": "password-baru-user"
+}</code></pre>
+
+                    <p>Respons <code>200</code>:</p>
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>{
+  "status": "success",
+  "message": "Password berhasil diubah di SSO.",
+  "data": {
+    "sso_id": 42,
+    "sync_version": 5,
+    "password": "$2y$12$...."   // hash baru; JANGAN ditampilkan/di-log
+  }
+}</code></pre>
+                    <p class="text-xs text-gray-500">Simpan <code>data.password</code> + <code>data.sync_version</code> ke user lokal agar kredensial langsung sama tanpa menunggu siklus sync berikutnya (cast <code>hashed</code> Laravel 12 idempotent untuk hash bcrypt).</p>
+
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-xs border border-gray-200 rounded-lg overflow-hidden">
+                            <thead class="bg-gray-50 text-gray-600 uppercase tracking-wide text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">HTTP / code</th>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">Artinya</th>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">Yang harus dilakukan client</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <tr><td class="px-3 py-2 font-mono">200 success</td><td class="px-3 py-2">Password diganti di SSO, <code>sync_version</code> naik.</td><td class="px-3 py-2">Simpan hash + <code>sso_sync_version</code> dari <code>data</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">422 invalid_current_password</td><td class="px-3 py-2">Password lama tidak cocok.</td><td class="px-3 py-2">Tampilkan pesan ke user (<code>errors.current_password</code>).</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 8 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">403 sync_forbidden</td><td class="px-3 py-2">Flag <code>can_update_users</code> client tidak aktif.</td><td class="px-3 py-2">Minta admin mengaktifkan flag di menu Klien Sinkronisasi.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">404 user_not_found</td><td class="px-3 py-2">User SSO tidak ada / sudah dihapus.</td><td class="px-3 py-2">Jangan retry; tampilkan pesan.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">401 / 403 sync_disabled</td><td class="px-3 py-2">Token tidak valid / sinkronisasi client nonaktif.</td><td class="px-3 py-2">Ambil token baru; cek pengaturan client.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bg-teal-50 border border-teal-200 rounded-lg p-3 text-xs text-teal-800">
+                        <p class="font-semibold mb-1"><i class="fas fa-list-check mr-1"></i> Alur wajib di client</p>
+                        <ol class="list-decimal ml-5 space-y-1">
+                            <li>Form ubah password: minta <strong>password lama</strong>, password baru, konfirmasi.</li>
+                            <li>Jangan <code>Hash::make</code> dan jangan menulis <code>users.password</code> secara lokal.</li>
+                            <li>Panggil <code>POST /api/sync/password</code> dengan <code>sso_id</code> user + password lama/baru.</li>
+                            <li>Bila sukses: tulis hash dari <code>data.password</code> + <code>sso_sync_version</code> dari <code>data.sync_version</code> ke baris user lokal.</li>
+                            <li>Bila gagal: jangan ubah apa pun di lokal.</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ============================ 3.2 RESET PASSWORD ADMIN ============================ --}}
+            <div id="sec-password-reset" class="bg-white rounded-xl border-2 border-rose-300 shadow-sm overflow-hidden scroll-mt-6">
+                <div class="px-6 py-4 border-b border-rose-100 bg-rose-50">
+                    <h2 class="font-bold text-rose-900 text-lg"><i class="fas fa-rotate-left mr-2"></i>3.2 Reset Password oleh Admin: <span class="font-mono text-base">POST /api/sync/password/reset</span></h2>
+                    <p class="text-xs text-rose-700 mt-1">Khusus admin client (mis. saat membuat user baru). Tanpa password lama, dilindungi flag terpisah <code>can_reset_passwords</code>.</p>
+                </div>
+                <div class="p-6 space-y-4 text-sm text-gray-700">
+                    <div class="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-900">
+                        <p class="font-semibold mb-1"><i class="fas fa-triangle-exclamation mr-1"></i> Bedanya dengan &sect;3.1</p>
+                        <p>Endpoint ini <strong>tidak memverifikasi password lama</strong> &mdash; siapa pun yang memegang token client dengan flag ini bisa menetapkan password user mana pun. Karena itu flag <code>can_reset_passwords</code> <strong>terpisah</strong> dari <code>can_update_users</code>: aktifkan hanya untuk client yang memang mengelola akun (admin create user). Setiap pemakaian dicatat di audit log (<code>user.password_reset</code>).</p>
+                    </div>
+
+                    <p><strong>Autentikasi:</strong> Bearer token <code>client_credentials</code> + flag <code>can_reset_passwords</code> aktif untuk client tersebut.</p>
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>POST /api/sync/password/reset
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "sso_id": 42,
+  "password": "password-baru-user",
+  "password_confirmation": "password-baru-user"
+}</code></pre>
+
+                    <p>Respons <code>200</code>:</p>
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>{
+  "status": "success",
+  "message": "Password berhasil direset di SSO.",
+  "data": {
+    "sso_id": 42,
+    "sync_version": 6,
+    "password": "$2y$12$...."   // hash baru; JANGAN ditampilkan/di-log
+  }
+}</code></pre>
+                    <p class="text-xs text-gray-500">Sama seperti &sect;3.1: simpan <code>data.password</code> + <code>data.sync_version</code> ke baris user lokal agar kredensial langsung sama.</p>
+
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-xs border border-gray-200 rounded-lg overflow-hidden">
+                            <thead class="bg-gray-50 text-gray-600 uppercase tracking-wide text-[10px]">
+                                <tr>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">HTTP / code</th>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">Artinya</th>
+                                    <th class="px-3 py-2 text-left border-b border-gray-200">Yang harus dilakukan client</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                <tr><td class="px-3 py-2 font-mono">200 success</td><td class="px-3 py-2">Password direset di SSO, <code>sync_version</code> naik.</td><td class="px-3 py-2">Simpan hash + <code>sso_sync_version</code> dari <code>data</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">422 validation_failed</td><td class="px-3 py-2">Field wajib kosong / password &lt; 8 karakter / konfirmasi tidak sama.</td><td class="px-3 py-2">Tampilkan <code>errors</code>.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">403 sync_forbidden</td><td class="px-3 py-2">Flag <code>can_reset_passwords</code> client tidak aktif.</td><td class="px-3 py-2">Minta admin SSO mengaktifkan flag di menu Klien Sinkronisasi.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">404 user_not_found</td><td class="px-3 py-2">User SSO tidak ada / sudah dihapus.</td><td class="px-3 py-2">Jangan retry; tampilkan pesan.</td></tr>
+                                <tr><td class="px-3 py-2 font-mono">401 / 403 sync_disabled</td><td class="px-3 py-2">Token tidak valid / sinkronisasi client nonaktif.</td><td class="px-3 py-2">Ambil token baru; cek pengaturan client.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bg-teal-50 border border-teal-200 rounded-lg p-3 text-xs text-teal-800">
+                        <p class="font-semibold mb-1"><i class="fas fa-list-check mr-1"></i> Pola admin create user di client</p>
+                        <ol class="list-decimal ml-5 space-y-1">
+                            <li>Buat user lokal (tanpa menulis password) lalu push ke SSO lewat <code>reconcile</code> untuk mendapatkan <code>sso_id</code>.</li>
+                            <li>Panggil <code>POST /api/sync/password/reset</code> dengan <code>sso_id</code> + password awal yang diisi admin.</li>
+                            <li>Simpan hash + <code>sso_sync_version</code> dari respons ke baris user lokal.</li>
+                            <li>Jika flag belum aktif (403), simpan user tanpa password lokal dan minta admin SSO mengaktifkan flag / reset password di SSO.</li>
+                        </ol>
+                    </div>
                 </div>
             </div>
 
@@ -597,7 +737,7 @@ Cache::put('sso_sync_cursor', $body['meta']['next_cursor']);</code></pre>
   bila milik user SSO lain -&gt; pakai username unik (mis. "&lt;username&gt;_sso_&lt;id&gt;")</code></pre>
                     <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-800 text-xs">
                         <p class="font-semibold mb-1"><i class="fas fa-key mr-1"></i> Password</p>
-                        <p>Jangan kirim <code>password</code> di payload push (K2). Tarik password hanya dari snapshot/API SSO. Cast <code>hashed</code> Laravel 12 idempotent untuk hash bcrypt yang sudah ada.</p>
+                        <p>Jangan kirim <code>password</code> di payload push (K2). Tarik password hanya dari snapshot/API SSO. Cast <code>hashed</code> Laravel 12 idempotent untuk hash bcrypt yang sudah ada. Perubahan password <strong>wajib lewat</strong> <code>POST /api/sync/password</code> (lihat &sect;3.1), bukan <code>Hash::make</code> lokal.</p>
                     </div>
                     <div class="bg-red-50 border border-red-200 rounded-lg p-3 text-red-800 text-xs">
                         <p class="font-semibold mb-1"><i class="fas fa-user-shield mr-1"></i> Role</p>
@@ -615,6 +755,114 @@ Cache::put('sso_sync_cursor', $body['meta']['next_cursor']);</code></pre>
 
 // Sinkronisasi user dua arah dengan SSO (reconcile) — no-op bila SSO_SYNC_ENABLED=false.
 Schedule::command('sso:sync')-&gt;everyMinute()-&gt;withoutOverlapping()-&gt;runInBackground();</code></pre>
+                </div>
+            </div>
+
+            <div id="file-password" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden scroll-mt-6">
+                <div class="px-6 py-4 border-b border-gray-100 bg-gray-50">
+                    <h2 class="font-bold text-gray-800 text-lg">5.9 <span class="font-mono text-base">app/Http/Controllers/ProfileController.php</span> (Ubah Password)</h2>
+                    <p class="text-xs text-gray-500 mt-1">Contoh untuk client yang punya form ubah password sendiri. Ganti <code>updatePassword()</code> yang biasanya memakai <code>Hash::make</code>.</p>
+                </div>
+                <div class="p-6 text-sm">
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>use Illuminate\Support\Facades\Http;
+
+public function updatePassword(Request $request)
+{
+    $data = $request-&gt;validate([
+        'current_password' =&gt; ['required', 'string'],
+        'password'         =&gt; ['required', 'string', 'min:8', 'confirmed'],
+    ]);
+
+    $user = $request-&gt;user();
+
+    if (! $user-&gt;sso_id) {
+        return back()-&gt;withErrors(['password' =&gt; 'Akun belum tertaut ke SSO. Jalankan sso:sync dulu.']);
+    }
+
+    $base = rtrim((string) config('services.sso.base_url'), '/');
+
+    // 1) Token client_credentials (cache ~55 menit, jangan minta token tiap request)
+    $token = Cache::remember('sso_sync_token', 3300, function () use ($base) {
+        return Http::asForm()-&gt;acceptJson()-&gt;post($base.'/oauth/token', [
+            'grant_type'    =&gt; 'client_credentials',
+            'client_id'     =&gt; config('services.sso.client_id'),
+            'client_secret' =&gt; config('services.sso.client_secret'),
+            'scope'         =&gt; '',
+        ])-&gt;throw()-&gt;json('access_token');
+    });
+
+    // 2) Teruskan ke SSO — JANGAN Hash::make / menulis password lokal
+    $res = Http::withToken($token)-&gt;acceptJson()-&gt;post($base.'/api/sync/password', [
+        'sso_id'                =&gt; $user-&gt;sso_id,
+        'current_password'      =&gt; $data['current_password'],
+        'password'              =&gt; $data['password'],
+        'password_confirmation' =&gt; $data['password_confirmation'],
+    ]);
+
+    if ($res-&gt;status() === 422) {
+        $errors = $res-&gt;json('errors', []);
+        return back()-&gt;withErrors($errors ?: ['password' =&gt; $res-&gt;json('message', 'Data tidak valid.')]);
+    }
+
+    if (! $res-&gt;successful()) {
+        Log::warning('SSO password change failed', ['status' =&gt; $res-&gt;status(), 'code' =&gt; $res-&gt;json('code')]);
+        return back()-&gt;withErrors(['password' =&gt; 'Gagal mengubah password di SSO. Coba lagi.']);
+    }
+
+    // 3) Sukses: simpan hash + sso_sync_version dari SSO (cast hashed = idempotent)
+    $user-&gt;forceFill([
+        'password'          =&gt; $res-&gt;json('data.password'),
+        'sso_sync_version'  =&gt; $res-&gt;json('data.sync_version'),
+        'sso_synced_at'     =&gt; now(),
+    ])-&gt;save();
+
+    return back()-&gt;with('success', 'Password berhasil diubah.');
+}</code></pre>
+                    <div class="bg-red-50 border border-red-200 rounded-lg p-3 text-red-800 text-xs mt-3">
+                        <p class="font-semibold mb-1"><i class="fas fa-triangle-exclamation mr-1"></i> Jangan pernah</p>
+                        <p>Meng-hash password baru secara lokal, menulis <code>users.password</code> tanpa lewat SSO, atau mengirim <code>password</code> di payload <code>reconcile</code> (K2). Bila langkah 2 gagal, jangan ubah baris user lokal sama sekali.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="file-password-reset" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden scroll-mt-6">
+                <div class="px-6 py-4 border-b border-gray-100 bg-gray-50">
+                    <h2 class="font-bold text-gray-800 text-lg">5.10 <span class="font-mono text-base">SsoPasswordService::reset()</span> (Admin Reset)</h2>
+                    <p class="text-xs text-gray-500 mt-1">Dipakai saat admin client membuat user baru dan perlu menetapkan password awal. Membutuhkan flag <code>can_reset_passwords</code>.</p>
+                </div>
+                <div class="p-6 text-sm">
+<pre class="bg-gray-900 text-teal-300 rounded-xl p-4 text-xs overflow-x-auto leading-relaxed"><code>// Service yang sama dengan update(); hanya endpoint + payload yang berbeda.
+public function reset(User $user, string $password): array
+{
+    if (! $user-&gt;sso_id) {
+        throw new RuntimeException('Akun belum tertaut ke SSO.');
+    }
+
+    $res = $this-&gt;http()-&gt;post($this-&gt;base().'/api/sync/password/reset', [
+        'sso_id'                =&gt; $user-&gt;sso_id,
+        'password'              =&gt; $password,
+        'password_confirmation' =&gt; $password,
+    ]);
+
+    if ($res-&gt;status() === 403) {
+        throw new RuntimeException('Client belum diizinkan reset password (can_reset_passwords).');
+    }
+
+    if (! $res-&gt;successful()) {
+        throw new RuntimeException('Gagal reset password di SSO.');
+    }
+
+    $user-&gt;forceFill([
+        'password'         =&gt; $res-&gt;json('data.password'),
+        'sso_sync_version' =&gt; $res-&gt;json('data.sync_version'),
+    ])-&gt;save();
+
+    return $res-&gt;json('data');
+}</code></pre>
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-900 text-xs mt-3">
+                        <p class="font-semibold mb-1"><i class="fas fa-circle-info mr-1"></i> Bila flag belum aktif</p>
+                        <p>Jangan fallback ke <code>Hash::make</code>. Simpan user tanpa password lokal dan tampilkan pesan agar admin SSO mengaktifkan <code>can_reset_passwords</code> (atau reset password langsung di Main SSO).</p>
+                    </div>
                 </div>
             </div>
 
@@ -687,6 +935,18 @@ php artisan sso:sync
                                     <td class="px-3 py-2">Pivot <code>departments</code> (63 departemen, <code>is_primary</code>). Kode yang dikirim = kode departemen primary.</td>
                                     <td class="px-3 py-2">Role tunggal (<code>role_id</code>).</td>
                                 </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-semibold">serah-terima-asset</td>
+                                    <td class="px-3 py-2">Role lokal via <code>role_id</code> + permission lokal (<code>manage_users</code>, <code>manage_departments</code>)</td>
+                                    <td class="px-3 py-2">Tabel lokal <code>departments</code> (<code>users.department_id</code>). Departemen otomatis dibuat dari snapshot SSO; admin boleh merapikan/menambah lewat CRUD lokal (tidak disinkronkan balik).</td>
+                                    <td class="px-3 py-2">CRUD user + departemen penuh di lokal; password hanya lewat SSO (§3.1 self-service, §3.2 reset admin).</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-semibold">asset_it</td>
+                                    <td class="px-3 py-2">Role lokal via <code>role_id</code> + permission lokal (<code>manage_users</code>, <code>manage_departments</code>)</td>
+                                    <td class="px-3 py-2">Tabel lokal <code>departments</code> (<code>users.department_id</code>) + <code>organization_unit_id</code> legacy.</td>
+                                    <td class="px-3 py-2">CRUD user + departemen penuh di lokal; password hanya lewat SSO (<code>SsoPasswordService</code> change + reset); <code>must_change_password</code> direset ke <code>false</code> setiap perubahan sukses.</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -702,7 +962,7 @@ php artisan sso:sync
                     <ul class="list-disc ml-5 space-y-2">
                         <li><strong>Redirect URI mismatch</strong> = penyebab paling umum token exchange gagal. Samakan persis dengan yang didaftarkan di SSO.</li>
                         <li><strong>Role bukan milik SSO.</strong> Jangan pernah memetakan role SSO ke role lokal (mis. <code>admin</code> SSO &rarr; <code>Superadmin</code> lokal). Ini pernah menyebabkan eskalasi hak akses.</li>
-                        <li><strong>Jangan push password</strong> dari klien ke SSO. Password hanya ditarik dari SSO.</li>
+                        <li><strong>Jangan push password</strong> dari klien ke SSO. Password hanya ditarik dari SSO; ubah password lewat <code>POST /api/sync/password</code> (&sect;3.1) atau reset oleh admin lewat <code>POST /api/sync/password/reset</code> (&sect;3.2, butuh flag <code>can_reset_passwords</code>), lalu simpan hash + <code>sync_version</code> dari respons. Jangan pernah <code>Hash::make</code> lokal.</li>
                         <li><strong>Jangan menaikkan <code>sso_sync_version</code> saat konflik</strong> dan jangan menerapkan snapshot server untuk user yang konflik pada siklus itu.</li>
                         <li><strong>Granularitas unit berbeda.</strong> PUM 61 unit, supplychain 63 departemen, SSO 14 unit. Push kode yang tidak dikenal SSO hanya menghasilkan <code>warnings</code>/item gagal.</li>
                         <li><strong>Scheduler wajib jalan</strong> (<code>php artisan schedule:work</code> di dev, cron <code>schedule:run</code> tiap menit di server).</li>

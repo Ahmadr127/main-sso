@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PasswordController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Middleware\AuthenticateSyncClient;
 
@@ -18,4 +19,6 @@ Route::prefix('sync')
     ->middleware([AuthenticateSyncClient::class, 'throttle:sync-client'])
     ->group(function () {
         Route::post('/reconcile', [SyncController::class, 'reconcile']);
+        Route::post('/password', [PasswordController::class, 'update']);
+        Route::post('/password/reset', [PasswordController::class, 'reset']);
     });
